@@ -8,7 +8,9 @@ const { execSync } = require('child_process')
 const path = require('path')
 
 exports.default = async function afterPack(context) {
-  if (process.platform !== 'darwin') return
+  // 注意用 electronPlatformName（被构建的目标平台）而非 process.platform，
+  // 否则在 mac 上打 win/linux 包时也会误入此钩子
+  if (context.electronPlatformName !== 'darwin') return
   // 有签名身份配置时交给 electron-builder 正常签名流程
   if (process.env.CSC_NAME || process.env.CSC_LINK || process.env.CSC_IDENTITY_AUTO_DISCOVERY === 'false') {
     if (process.env.CSC_NAME || process.env.CSC_LINK) return

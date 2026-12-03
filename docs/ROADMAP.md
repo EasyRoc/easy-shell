@@ -36,7 +36,8 @@
 ### 工程项
 - [x] **升级 Electron 到支持期版本**（v1.0.0：31.7.7 → 45.6.0，公证有效免签名直接启动；File.path→webUtils 已在 v0.8.0 迁移完成、ssh2 兼容；全量回归 29 项绿）
 - [x] **store 内存缓存**（提案 1.6-1，v0.8.0；原子写已在 v0.5.0 完成）
-- [ ] **README 打包目标与 ia32 取舍**（需用户决策）
+- [x] **README 打包目标与 ia32 取舍**（v1.3.0 收尾定案：分发目标 mac 双架构 dmg + win x64 portable + linux 双架构 AppImage；ia32 从打包配置移除——npmmirror 无 electron 45.6.0 win32-ia32 二进制保留即打包必败，确有 32 位需求再切换 GitHub 源并单独决策）
+- [x] **打包配置修复**（v1.3.0 收尾：win target 去除 ia32 且 npm scripts 与 build 配置一致；afterPack 改用 electronPlatformName 判断，避免 mac 上打 win/linux 时误跑 codesign）
 - [ ] **electron-updater 自动更新**（需用户决策分发渠道）
 - [ ] **Apple Developer 证书与公证**（$99/年，需用户决策：配置 CSC_LINK + notarize 后分发双击即装；当前 afterPack ad-hoc 深重签为无证书缓解方案）
 - [x] **分屏广播输入**（提案 1.2-6）→ v1.1.0 完成

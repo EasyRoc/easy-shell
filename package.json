@@ -11,8 +11,8 @@
     "start": "electron-vite preview",
     "pack": "npm run build && electron-builder --dir",
     "dist:mac": "npm run build && electron-builder --mac --x64 --arm64",
-    "dist:win": "npm run build && electron-builder --win --x64 --ia32",
-    "dist": "npm run build && electron-builder --mac --x64 --arm64 --win --x64 --ia32"
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist": "npm run build && electron-builder --mac --x64 --arm64 --win --x64 --linux --x64"
   },
   "build": {
     "appId": "com.easyshell.app",
@@ -45,8 +45,7 @@
         {
           "target": "portable",
           "arch": [
-            "x64",
-            "ia32"
+            "x64"
           ]
         }
       ]

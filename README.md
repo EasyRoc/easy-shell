@@ -48,13 +48,18 @@
 | 平台 | 文件 |
 | --- | --- |
 | macOS (Apple Silicon M1/M2/M3/M4) | `Easy-Shell-*-arm64.dmg` |
-| macOS (Intel) | `Easy-Shell-*-x64.dmg` |
-| Windows 64 位 | `Easy-Shell-Setup-*-x64.exe` |
-| Windows 32 位 | `Easy-Shell-Setup-*-ia32.exe` |
+| macOS (Intel) | `Easy-Shell-*.dmg`（无架构后缀即 x64） |
+| Windows 64 位 | `Easy-Shell-*.exe`（portable 免安装版） |
+| Linux 64 位 | `Easy-Shell-*.AppImage`（无架构后缀即 x64） |
+| Linux (ARM64) | `Easy-Shell-*-arm64.AppImage` |
 
 > 不确定选哪个？
 > - Mac 用户：点左上角苹果 → "关于本机"，看处理器是"Apple"还是"Intel"
 > - Windows 用户：设置 → 系统 → 关于，看"系统类型"
+> - Linux 用户：`uname -m`，输出 `x86_64` 选无后缀版，`aarch64` 选 arm64 版
+>
+> macOS 包为 ad-hoc 签名（无开发者证书），首次打开如提示「已损坏」或「无法验证开发者」：
+> 终端执行 `xattr -cr /Applications/Easy\ Shell.app`，或到 系统设置 → 隐私与安全性 → 仍要打开。
 
 ## 开发
 
