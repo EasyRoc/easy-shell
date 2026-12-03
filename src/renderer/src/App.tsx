@@ -4,10 +4,14 @@ import { api } from './api'
 import Sidebar from './components/Sidebar'
 import HostTable from './components/HostTable'
 import HostEditModal from './components/HostEditModal'
+import ImportConfigModal from './components/ImportConfigModal'
+import CommandPalette from './components/CommandPalette'
 import PromptModal from './components/PromptModal'
 import ConfirmModal from './components/ConfirmModal'
 import TerminalView, { TermSession } from './components/TerminalView'
 import SettingsPanel from './components/SettingsPanel'
+import EmptyState from './components/EmptyState'
+import { getSettings } from './settings'
 
 export type GroupFilter = 'all' | 'favorite' | 'recent' | string
 
@@ -20,11 +24,16 @@ export default function App(): JSX.Element {
   const [activeSession, setActiveSession] = useState<string | null>(null)
   const [view, setView] = useState<'list' | 'terminal'>('list')
   const [showGroupPrompt, setShowGroupPrompt] = useState(false)
+  const [showImport, setShowImport] = useState(false)
+  const [showPalette, setShowPalette] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [pendingRemoveConn, setPendingRemoveConn] = useState<SSHConnection | null>(null)
   const [pendingRemoveGroup, setPendingRemoveGroup] = useState<ConnectionGroup | null>(null)
+  const [query, setQuery] = useState('')
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<number | undefined>(undefined)
+  // 记录每个连接上次触发「连接」的时间，用于双击防抖
+  const lastConnectAt = useRef<Record<string, number>>({})
 
   const reload = useCallback(async () => {
     const [conns, grps] = await Promise.all([
@@ -49,6 +58,56 @@ export default function App(): JSX.Element {
   useEffect(() => {
     document.documentElement.dataset.platform = api.platform
   }, [])
+
+  // 启动时把已保存的会话日志/限速开关同步给主进程（主进程重启后默认关/不限）
+  useEffect(() => {
+    void api.sessionLog.setEnabled(getSettings().sessionLog)
+    void api.sftp.setSpeedLimit(getSettings().transferSpeedKB)
+  }, [])
+
+  // 全局快捷键（捕获阶段，终端聚焦时也生效）：
+  // Cmd/Ctrl+T 复制会话、Cmd/Ctrl+W 关闭当前标签、Cmd/Ctrl+1..9 切换标签、Cmd/Ctrl+, 设置
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const meta = e.metaKey || e.ctrlKey
+      if (!meta || e.altKey || e.shiftKey) return
+
+      if (e.key === 't') {
+        e.preventDefault()
+        e.stopPropagation()
+        if (activeSession) handleDuplicateSession(activeSession)
+        return
+      }
+      if (e.key === 'w') {
+        e.preventDefault()
+        e.stopPropagation()
+        if (activeSession) handleCloseSession(activeSession)
+        return
+      }
+      if (e.key === ',') {
+        e.preventDefault()
+        e.stopPropagation()
+        setShowSettings((v) => !v)
+        return
+      }
+      if (e.key === 'k') {
+        e.preventDefault()
+        e.stopPropagation()
+        setShowPalette(true)
+        return
+      }
+      if (/^[1-9]$/.test(e.key)) {
+        const idx = parseInt(e.key, 10) - 1
+        if (sessions[idx]) {
+          e.preventDefault()
+          e.stopPropagation()
+          gotoSession(sessions[idx].key)
+        }
+      }
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  })
 
   const showToast = useCallback((msg: string): void => {
     setToast(msg)
@@ -79,9 +138,24 @@ export default function App(): JSX.Element {
     reload()
   }
 
+  // 连接复制：除 id/创建时间外整份照搬，名称加「副本」
+  const handleDuplicate = async (conn: SSHConnection): Promise<void> => {
+    const { id: _id, createdAt: _createdAt, ...rest } = conn
+    await api.connections.create({
+      ...rest,
+      name: `${conn.name || conn.host} 副本`
+    })
+    reload()
+  }
+
   // ---------- 分组 ----------
   const handleCreateGroup = async (name: string): Promise<void> => {
     setShowGroupPrompt(false)
+    // 重名拦截，避免侧栏出现多个同名分组
+    if (groups.some((g) => g.name === name)) {
+      showToast('分组名已存在')
+      return
+    }
     await api.groups.create(name)
     reload()
   }
@@ -94,6 +168,10 @@ export default function App(): JSX.Element {
 
   // ---------- 打开终端 ----------
   const handleConnect = (conn: SSHConnection): void => {
+    // 600ms 内对同一连接的重复点击去重，避免双击建出多个会话（「复制窗口」仍可显式多开）
+    const now = Date.now()
+    if (now - (lastConnectAt.current[conn.id] ?? 0) < 600) return
+    lastConnectAt.current[conn.id] = now
     const key = `${conn.id}-${Date.now()}`
     const session: TermSession = {
       key,
@@ -174,11 +252,20 @@ export default function App(): JSX.Element {
   }
 
   // ---------- 过滤 ----------
+  const q = query.trim().toLowerCase()
   const filtered = connections.filter((c) => {
-    if (filter === 'all') return true
-    if (filter === 'favorite') return c.favorite
-    if (filter === 'recent') return !!c.lastConnectedAt
-    return c.groupId === filter
+    const inFilter =
+      filter === 'all'
+        ? true
+        : filter === 'favorite'
+          ? c.favorite
+          : filter === 'recent'
+            ? !!c.lastConnectedAt
+            : c.groupId === filter
+    if (!inFilter) return false
+    // 搜索词在当前筛选范围内再过滤（名称/主机/备注）
+    if (!q) return true
+    return `${c.name} ${c.host} ${c.remark ?? ''}`.toLowerCase().includes(q)
   })
   const sorted =
     filter === 'recent'
@@ -192,6 +279,33 @@ export default function App(): JSX.Element {
       .filter((s) => s.status === 'connected' || s.status === 'connecting')
       .map((s) => s.connectionId)
   )
+
+  // 列表为空时的提示文案：区分「没有连接」「收藏为空」「最近为空」「分组为空」「搜索无匹配」
+  const emptyText =
+    connections.length === 0
+      ? {
+          title: '还没有连接',
+          desc: '新建一个 SSH 连接，即可在这里查看和管理你的服务器'
+        }
+      : q && sorted.length === 0
+        ? {
+            title: '没有匹配的连接',
+            desc: '换个关键词试试，或清空搜索条件'
+          }
+        : filter === 'favorite'
+        ? {
+            title: '还没有收藏的连接',
+            desc: '点击列表中的 ☆ 收藏常用服务器'
+          }
+        : filter === 'recent'
+          ? {
+              title: '最近没有连接记录',
+              desc: '连接过的服务器会出现在这里'
+            }
+          : {
+              title: '当前分组没有连接',
+              desc: '试试切换到「全部」，或者把连接移到这个分组'
+            }
 
   return (
     <div className="app">
@@ -212,6 +326,7 @@ export default function App(): JSX.Element {
             {s.name}
             <button
               className="close"
+              title="关闭标签"
               onClick={(e) => {
                 e.stopPropagation()
                 handleCloseSession(s.key)
@@ -249,6 +364,7 @@ export default function App(): JSX.Element {
           onCreateGroup={() => setShowGroupPrompt(true)}
           onRemoveGroup={handleRemoveGroup}
           onNewConnection={() => setEditing('new')}
+          onImportConfig={() => setShowImport(true)}
         />
         <div className="content">
           <div className="content-header">
@@ -264,16 +380,35 @@ export default function App(): JSX.Element {
             <span style={{ color: 'var(--text-dim)' }}>
               共 {sorted.length} 个连接
             </span>
+            <input
+              className="search-input"
+              placeholder="搜索名称 / 主机 / 备注"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
           </div>
-          <HostTable
-            connections={sorted}
-            onConnect={handleConnect}
-            onEdit={(c) => setEditing(c)}
-            onRemove={handleRemove}
-            onToggleFav={handleToggleFav}
-            onRefresh={reload}
-            onToast={showToast}
-          />
+          {sorted.length === 0 ? (
+            <EmptyState
+              icon="🔍"
+              title={emptyText.title}
+              desc={emptyText.desc}
+              actionLabel={connections.length === 0 ? '新建连接' : undefined}
+              onAction={
+                connections.length === 0 ? () => setEditing('new') : undefined
+              }
+            />
+          ) : (
+            <HostTable
+              connections={sorted}
+              onConnect={handleConnect}
+              onEdit={(c) => setEditing(c)}
+              onRemove={handleRemove}
+              onToggleFav={handleToggleFav}
+              onDuplicate={(c) => void handleDuplicate(c)}
+              onRefresh={reload}
+              onToast={showToast}
+            />
+          )}
         </div>
       </div>
       {sessions.length > 0 && (
@@ -299,6 +434,7 @@ export default function App(): JSX.Element {
         <HostEditModal
           connection={editing === 'new' ? null : editing}
           groups={groups}
+          connections={connections}
           onClose={() => setEditing(null)}
           onSave={handleSave}
         />
@@ -311,15 +447,51 @@ export default function App(): JSX.Element {
           onCancel={() => setShowGroupPrompt(false)}
         />
       )}
+      {showImport && (
+        <ImportConfigModal
+          onClose={() => setShowImport(false)}
+          onImported={reload}
+        />
+      )}
+      {showPalette && (
+        <CommandPalette
+          connections={connections}
+          onClose={() => setShowPalette(false)}
+          onConnect={handleConnect}
+          onNewConnection={() => setEditing('new')}
+          onImportConfig={() => setShowImport(true)}
+          onCreateGroup={() => setShowGroupPrompt(true)}
+          onOpenSettings={() => setShowSettings(true)}
+          onEdit={(c) => setEditing(c)}
+        />
+      )}
       {pendingRemoveConn && (
         <ConfirmModal
           title="删除连接"
           message={`确定删除连接「${pendingRemoveConn.name || pendingRemoveConn.host}」吗？`}
           danger
-          okText="删 除"
+          okText="删除"
           onOk={() => {
-            void api.connections.remove(pendingRemoveConn.id).then(reload)
+            const conn = pendingRemoveConn
             setPendingRemoveConn(null)
+            // 联动关闭该连接的全部会话，避免残留空白标签（卸载时自动断开 SSH）
+            const affected = sessions.filter((s) => s.connectionId === conn.id)
+            if (affected.length > 0) {
+              const remaining = sessions.filter(
+                (s) => s.connectionId !== conn.id
+              )
+              setSessions(remaining)
+              if (!remaining.some((s) => s.key === activeSession)) {
+                const fallback =
+                  remaining.length > 0 ? remaining[remaining.length - 1].key : null
+                setActiveSession(fallback)
+                if (fallback === null) setView('list')
+              }
+              showToast(
+                `已删除「${conn.name || conn.host}」，并断开其 ${affected.length} 个会话`
+              )
+            }
+            void api.connections.remove(conn.id).then(reload)
           }}
           onCancel={() => setPendingRemoveConn(null)}
         />
@@ -329,7 +501,7 @@ export default function App(): JSX.Element {
           title="删除分组"
           message={`确定删除分组「${pendingRemoveGroup.name}」吗？组内连接会移到未分组。`}
           danger
-          okText="删 除"
+          okText="删除"
           onOk={() => {
             void api.groups.remove(pendingRemoveGroup.id).then(() => {
               if (filter === pendingRemoveGroup.id) setFilter('all')

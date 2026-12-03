@@ -28,6 +28,9 @@ export default function PromptModal(props: Props): JSX.Element {
       onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()}
     >
       <div className="prompt-modal">
+        <button className="modal-close" title="关闭" onClick={props.onCancel}>
+          ×
+        </button>
         <div className="prompt-title">{props.title}</div>
         <input
           ref={inputRef}
@@ -41,14 +44,14 @@ export default function PromptModal(props: Props): JSX.Element {
         />
         <div className="prompt-actions">
           <button className="btn" onClick={props.onCancel}>
-            取 消
+            取消
           </button>
           <button
             className="btn primary"
             disabled={!value.trim()}
             onClick={submit}
           >
-            确 定
+            确定
           </button>
         </div>
       </div>

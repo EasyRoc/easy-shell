@@ -9,11 +9,13 @@ import { api } from '../api'
 interface Props {
   connection: SSHConnection | null // null 表示新建
   groups: ConnectionGroup[]
+  /** 已保存连接列表（跳板机下拉用，排除当前连接） */
+  connections: SSHConnection[]
   onClose: () => void
   onSave: (data: Omit<SSHConnection, 'id' | 'createdAt'>, id?: string) => void
 }
 
-type TabKey = 'basic' | 'advanced'
+type TabKey = 'basic' | 'advanced' | 'jump' | 'proxy'
 
 export default function HostEditModal(props: Props): JSX.Element {
   const c = props.connection
@@ -31,6 +33,11 @@ export default function HostEditModal(props: Props): JSX.Element {
   const [remark, setRemark] = useState(c?.remark ?? '')
   const [timeout, setTimeout_] = useState(String(c?.timeout ?? 10000))
   const [heartbeat, setHeartbeat] = useState(String(c?.heartbeat ?? 5000))
+  // 跳板机 / 代理（互斥，二选一）
+  const [jumpHostId, setJumpHostId] = useState<string | null>(
+    c?.jumpHostId ?? null
+  )
+  const [proxy, setProxy] = useState(c?.proxy ?? null)
   const [testing, setTesting] = useState(false)
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(
     null
@@ -59,10 +66,38 @@ export default function HostEditModal(props: Props): JSX.Element {
     timeout: parseInt(timeout, 10) || 10000,
     heartbeat: parseInt(heartbeat, 10) || 5000,
     favorite: c?.favorite ?? false,
-    lastConnectedAt: c?.lastConnectedAt
+    lastConnectedAt: c?.lastConnectedAt,
+    // 跳板/代理互斥，二选一写入
+    jumpHostId: proxy ? null : jumpHostId,
+    proxy: jumpHostId ? null : proxy
   })
 
-  const valid = host.trim().length > 0 && username.trim().length > 0
+  // 跳板下拉候选：除当前连接外全部已保存连接（避免自跳）
+  const jumpCandidates = props.connections.filter((x) => x.id !== c?.id)
+
+  // v0.7.0 数值输入校验：端口 1-65535；超时/心跳留空用默认值，填写时必须是非负整数
+  const NUM_RE = /^\d+$/
+  const portNum = parseInt(port.trim(), 10)
+  const portError = !NUM_RE.test(port.trim())
+    ? '端口必须是数字'
+    : portNum < 1 || portNum > 65535
+      ? '端口范围 1-65535'
+      : ''
+  const timeoutError =
+    timeout.trim() !== '' && !NUM_RE.test(timeout.trim())
+      ? '需为 ≥0 的整数'
+      : ''
+  const heartbeatError =
+    heartbeat.trim() !== '' && !NUM_RE.test(heartbeat.trim())
+      ? '需为 ≥0 的整数'
+      : ''
+
+  const valid =
+    host.trim().length > 0 &&
+    username.trim().length > 0 &&
+    !portError &&
+    !timeoutError &&
+    !heartbeatError
 
   const handleTest = async (): Promise<void> => {
     setTesting(true)
@@ -83,7 +118,9 @@ export default function HostEditModal(props: Props): JSX.Element {
 
   const tabs: { key: TabKey; label: string; disabled?: boolean }[] = [
     { key: 'basic', label: '基本信息' },
-    { key: 'advanced', label: '连接设置' }
+    { key: 'advanced', label: '连接设置' },
+    { key: 'jump', label: '跳板机' },
+    { key: 'proxy', label: '代理设置' }
   ]
 
   return (
@@ -92,7 +129,7 @@ export default function HostEditModal(props: Props): JSX.Element {
         <div className="modal-header">
           {c ? '编辑 SSH 连接' : '新建 SSH 连接'}
           <button className="modal-close" onClick={props.onClose}>
-            ✕
+            ×
           </button>
         </div>
         <div className="modal-body">
@@ -106,12 +143,6 @@ export default function HostEditModal(props: Props): JSX.Element {
                 {t.label}
               </button>
             ))}
-            <button className="modal-tab disabled" title="后续版本支持">
-              跳板机
-            </button>
-            <button className="modal-tab disabled" title="后续版本支持">
-              代理设置
-            </button>
             <button className="modal-tab disabled" title="后续版本支持">
               初始化
             </button>
@@ -160,7 +191,11 @@ export default function HostEditModal(props: Props): JSX.Element {
                           inputMode="numeric"
                         />
                       </div>
-                      <span className="form-field-hint">目标 SSH 主机地址与端口</span>
+                      <span
+                        className={`form-field-hint ${portError ? 'field-error' : ''}`}
+                      >
+                        {portError || '目标 SSH 主机地址与端口'}
+                      </span>
                     </label>
                   </div>
                 </section>
@@ -270,6 +305,11 @@ export default function HostEditModal(props: Props): JSX.Element {
                         />
                         <span className="input-unit">毫秒</span>
                       </div>
+                      <span
+                        className={`form-field-hint ${timeoutError ? 'field-error' : ''}`}
+                      >
+                        {timeoutError || '留空使用默认 10000 ms'}
+                      </span>
                     </label>
                     <label className="form-field">
                       <span className="form-field-label">心跳间隔</span>
@@ -281,8 +321,139 @@ export default function HostEditModal(props: Props): JSX.Element {
                         />
                         <span className="input-unit">毫秒</span>
                       </div>
+                      <span
+                        className={`form-field-hint ${heartbeatError ? 'field-error' : ''}`}
+                      >
+                        {heartbeatError || '留空使用默认 5000 ms'}
+                      </span>
                     </label>
                   </div>
+                </section>
+              </div>
+            )}
+            {tab === 'jump' && (
+              <div className="form-stack">
+                <section className="form-section">
+                  <h3 className="form-section-title">跳板机</h3>
+                  <label className="form-field">
+                    <span className="form-field-label">经跳板机连接</span>
+                    <select
+                      value={jumpHostId ?? ''}
+                      onChange={(e) => {
+                        setJumpHostId(e.target.value || null)
+                        // 与代理互斥：启用跳板时关闭代理
+                        if (e.target.value && proxy) setProxy(null)
+                      }}
+                    >
+                      <option value="">不使用跳板机（直连）</option>
+                      {jumpCandidates.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name}（{x.host}:{x.port}）
+                        </option>
+                      ))}
+                    </select>
+                    <span className="form-field-hint">
+                      先连上跳板机，再经它中转连接本机；只支持一级跳板，与代理设置互斥
+                    </span>
+                  </label>
+                  {jumpHostId && proxy && (
+                    <span className="form-field-hint field-error">
+                      已同时启用代理，保存时将以跳板机为准
+                    </span>
+                  )}
+                </section>
+              </div>
+            )}
+            {tab === 'proxy' && (
+              <div className="form-stack">
+                <section className="form-section">
+                  <h3 className="form-section-title">代理设置</h3>
+                  <div className="form-grid">
+                    <label className="form-field">
+                      <span className="form-field-label">类型</span>
+                      <select
+                        value={proxy?.type ?? ''}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          if (!v) {
+                            setProxy(null)
+                            return
+                          }
+                          setProxy((p) => ({
+                            type: v as 'socks5' | 'http',
+                            host: p?.host ?? '',
+                            port: p?.port ?? 1080,
+                            username: p?.username,
+                            password: p?.password
+                          }))
+                          // 与跳板互斥：启用代理时清掉跳板
+                          if (jumpHostId) setJumpHostId(null)
+                        }}
+                      >
+                        <option value="">不使用代理（直连）</option>
+                        <option value="socks5">SOCKS5</option>
+                        <option value="http">HTTP (CONNECT)</option>
+                      </select>
+                    </label>
+                    <label className="form-field">
+                      <span className="form-field-label">地址</span>
+                      <input
+                        value={proxy?.host ?? ''}
+                        disabled={!proxy}
+                        onChange={(e) =>
+                          setProxy((p) => (p ? { ...p, host: e.target.value } : p))
+                        }
+                        placeholder="127.0.0.1"
+                      />
+                    </label>
+                    <label className="form-field">
+                      <span className="form-field-label">端口</span>
+                      <input
+                        value={proxy?.port ?? ''}
+                        disabled={!proxy}
+                        inputMode="numeric"
+                        onChange={(e) =>
+                          setProxy((p) =>
+                            p ? { ...p, port: parseInt(e.target.value, 10) || 0 } : p
+                          )
+                        }
+                        placeholder="1080"
+                      />
+                    </label>
+                    <label className="form-field">
+                      <span className="form-field-label">用户名（可选）</span>
+                      <input
+                        value={proxy?.username ?? ''}
+                        disabled={!proxy}
+                        onChange={(e) =>
+                          setProxy((p) =>
+                            p ? { ...p, username: e.target.value || undefined } : p
+                          )
+                        }
+                      />
+                    </label>
+                    <label className="form-field">
+                      <span className="form-field-label">密码（可选）</span>
+                      <input
+                        type="password"
+                        value={proxy?.password ?? ''}
+                        disabled={!proxy}
+                        onChange={(e) =>
+                          setProxy((p) =>
+                            p ? { ...p, password: e.target.value || undefined } : p
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                  <span className="form-field-hint">
+                    连接将经代理隧道建立；与跳板机互斥
+                  </span>
+                  {proxy && jumpHostId && (
+                    <span className="form-field-hint field-error">
+                      已同时启用跳板机，保存时将以代理为准
+                    </span>
+                  )}
                 </section>
               </div>
             )}
@@ -299,14 +470,15 @@ export default function HostEditModal(props: Props): JSX.Element {
           )}
           <div className="spacer" />
           <button className="btn" onClick={props.onClose}>
-            取 消
+            取消
           </button>
           <button
             className="btn primary"
             onClick={handleSubmit}
             disabled={!valid}
+            title={!valid ? '请先修正红色错误项' : undefined}
           >
-            {c ? '保 存' : '创 建'}
+            {c ? '保存' : '创建'}
           </button>
         </div>
       </div>

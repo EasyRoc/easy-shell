@@ -1,11 +1,22 @@
-import { ipcMain, BrowserWindow, dialog } from 'electron'
+import { ipcMain, BrowserWindow, dialog, app } from 'electron'
 import * as store from './store'
 import * as ssh from './sshManager'
 import * as sftp from './sftpManager'
 import * as sysInfo from './sysInfoCollector'
+import * as sshConfig from './sshConfigImporter'
+import * as sessionLog from './sessionLogManager'
+import { registerZmodemIpc } from './zmodemManager'
 import type { SSHConnection } from '../shared/types'
 
 export function registerIpc(getWindow: () => BrowserWindow | null): void {
+  // ZMODEM sz 接收落盘通道
+  registerZmodemIpc(getWindow)
+  // 会话日志：生产目录注入 userData/session-logs，输出流经 sshManager 的挂钩写入
+  sessionLog.__setDeps({
+    rootDir: () => app.getPath('userData') + '/session-logs'
+  })
+  ssh.setLogSinks(sessionLog.append, sessionLog.close)
+  ipcMain.on('sessionLog:setEnabled', (_e, v: boolean) => sessionLog.setEnabled(!!v))
   // SSH 输出/关闭事件推给渲染进程
   ssh.setSinks(
     (sessionId, data) => {
@@ -20,6 +31,17 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   sftp.setProgressSink((sessionId, p) => {
     getWindow()?.webContents.send(`sftp:progress:${sessionId}`, p)
   })
+
+  // SFTP 传输队列状态推给渲染进程
+  sftp.setTaskSink((tasks) => {
+    getWindow()?.webContents.send('sftp:tasks', tasks)
+  })
+
+  // TOFU 主机指纹校验（store 作为指纹存取实现）
+  ssh.setHostKeyVerifier(store)
+
+  // 传输限速（KB/s，0 = 不限）
+  ipcMain.on('sftp:setSpeedLimit', (_e, kb: number) => sftp.setSpeedLimit(Number(kb) || 0))
 
   // ---------- 连接 CRUD ----------
   ipcMain.handle('connections:list', () => store.listConnections())
@@ -45,15 +67,35 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   // ---------- SSH ----------
   ipcMain.handle(
     'ssh:connect',
-    async (_e, connectionId: string, cols: number, rows: number) => {
+    async (
+      _e,
+      connectionId: string,
+      cols: number,
+      rows: number,
+      opts?: { ackHostKeyChange?: boolean }
+    ) => {
       const conn = store.getConnection(connectionId)
       if (!conn) throw new Error('连接不存在')
-      const result = await ssh.connect(conn, cols, rows)
+      // 跳板机：从已保存连接中解析（跳板自身的跳板/代理忽略，只支持一级）
+      const jumpConn = conn.jumpHostId
+        ? store.getConnection(conn.jumpHostId) ?? undefined
+        : undefined
+      if (conn.jumpHostId && !jumpConn) {
+        throw new Error('跳板机连接不存在或已被删除')
+      }
+      const result = await ssh.connect(conn, cols, rows, jumpConn, opts)
       // 记录最近连接时间
       store.updateConnection(connectionId, { lastConnectedAt: Date.now() })
-      sysInfo.collectSystemInfo(conn).then(() => {
-        getWindow()?.webContents.send('connections:changed')
-      })
+      // 系统信息 1 小时内采过则跳过（手动「刷新」走 ssh:collectInfo，不受限）
+      const SYSINFO_TTL = 60 * 60 * 1000
+      if (
+        !conn.sysInfo ||
+        Date.now() - conn.sysInfo.collectedAt > SYSINFO_TTL
+      ) {
+        sysInfo.collectSystemInfo(conn).then(() => {
+          getWindow()?.webContents.send('connections:changed')
+        })
+      }
       return result
     }
   )
@@ -68,8 +110,15 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   ipcMain.on('ssh:disconnect', (_e, sessionId: string) =>
     ssh.disconnect(sessionId)
   )
-  ipcMain.handle('ssh:test', (_e, conn: Partial<SSHConnection>) =>
-    ssh.testConnection(conn)
+  ipcMain.handle(
+    'ssh:test',
+    (_e, conn: Partial<SSHConnection>) => {
+      // 测试连接同路径支持跳板/代理：跳板按 id 从已保存连接解析
+      const jumpConn = conn.jumpHostId
+        ? store.getConnection(conn.jumpHostId) ?? undefined
+        : undefined
+      return ssh.testConnection(conn, jumpConn)
+    }
   )
   ipcMain.handle('ssh:collectInfo', async (_e, connectionId: string) => {
     const conn = store.getConnection(connectionId)
@@ -90,6 +139,10 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   )
   ipcMain.handle('sftp:list', (_e, sessionId: string, path: string) =>
     sftp.list(sessionId, path)
+  )
+  ipcMain.handle(
+    'sftp:realpath',
+    (_e, sessionId: string, path: string) => sftp.realpath(sessionId, path)
   )
   ipcMain.handle('sftp:mkdir', (_e, sessionId: string, path: string) =>
     sftp.mkdir(sessionId, path)
@@ -124,5 +177,40 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   )
   ipcMain.handle('sftp:cancel', (_e, sessionId: string) =>
     sftp.cancel(sessionId)
+  )
+  // ZMODEM 帧流二进制上行
+  ipcMain.handle(
+    'ssh:inputBinary',
+    (_e, sessionId: string, data: Uint8Array) => ssh.inputBinary(sessionId, data)
+  )
+  // ---------- SFTP 传输队列 ----------
+  ipcMain.handle(
+    'sftp:enqueueUpload',
+    (_e, sessionId: string, localPaths: string[], remoteDir: string) =>
+      sftp.enqueueUpload(sessionId, localPaths, remoteDir)
+  )
+  ipcMain.handle(
+    'sftp:enqueueDownload',
+    (_e, sessionId: string, remotePath: string, localDest: string) =>
+      sftp.enqueueDownload(sessionId, remotePath, localDest)
+  )
+  ipcMain.handle('sftp:listTasks', () => sftp.listTasks())
+  ipcMain.handle('sftp:pauseTask', (_e, id: string) => sftp.pauseTask(id))
+  ipcMain.handle('sftp:resumeTask', (_e, id: string) => sftp.resumeTask(id))
+  ipcMain.handle('sftp:cancelTask', (_e, id: string) => sftp.cancelTask(id))
+  ipcMain.handle('sftp:clearFinishedTasks', () => sftp.clearFinishedTasks())
+  // 队列化下载：先选保存路径（不启动传输），路径入 enqueueDownload
+  ipcMain.handle('sftp:pickSavePath', async (_e, defaultName: string) => {
+    const win = getWindow()
+    if (!win) throw new Error('窗口不存在')
+    const result = await dialog.showSaveDialog(win, { defaultPath: defaultName })
+    return result.canceled || !result.filePath ? null : result.filePath
+  })
+  // ---------- ssh config 导入 ----------
+  ipcMain.handle('sshconfig:preview', () => sshConfig.readSshConfig())
+  ipcMain.handle(
+    'sshconfig:import',
+    (_e, hosts: import('../shared/types').SshConfigHost[]) =>
+      sshConfig.importHosts(hosts)
   )
 }

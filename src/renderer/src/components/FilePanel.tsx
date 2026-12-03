@@ -1,11 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import ConfirmModal from './ConfirmModal'
-import type { SftpFileEntry, SftpProgress } from '../../../shared/types'
+import EmptyState from './EmptyState'
+import type {
+  SftpFileEntry,
+  SftpProgress,
+  SftpTask
+} from '../../../shared/types'
 
 interface Props {
   sessionId: string
   onClose: () => void
+  /** 终端目录跟随：nonce 变化时尝试切到 path（目录不存在则静默忽略） */
+  followTarget?: { path: string; nonce: number } | null
 }
 
 function formatSize(n: number): string {
@@ -48,9 +55,24 @@ const QUICK_DIRS = [
   { label: '/usr/local', path: '/usr/local' }
 ]
 
+type SortKey = 'name' | 'size' | 'mtime'
+const HIDDEN_KEY = 'easy-shell-sftp-hidden'
+// 面板宽度持久化（提案 1.3-7），范围钳制
+const WIDTH_KEY = 'easy-shell-file-panel-width'
+const WIDTH_MIN = 260
+const WIDTH_MAX = 600
+const WIDTH_DEFAULT = 340
+
+const SORT_CMP: Record<SortKey, (a: SftpFileEntry, b: SftpFileEntry) => number> = {
+  name: (a, b) => a.name.localeCompare(b.name),
+  size: (a, b) => a.size - b.size,
+  mtime: (a, b) => a.mtime - b.mtime
+}
+
 export default function FilePanel({
   sessionId,
-  onClose
+  onClose,
+  followTarget
 }: Props): JSX.Element {
   const [path, setPath] = useState('.')
   const [entries, setEntries] = useState<SftpFileEntry[]>([])
@@ -64,7 +86,56 @@ export default function FilePanel({
   const [dragOver, setDragOver] = useState(false)
   const [pathInput, setPathInput] = useState('.')
   const [pendingRemove, setPendingRemove] = useState<SftpFileEntry | null>(null)
+  const [sortKey, setSortKey] = useState<SortKey>('name')
+  const [sortAsc, setSortAsc] = useState(true)
+  const [filter, setFilter] = useState('')
+  const [showHidden, setShowHidden] = useState(
+    () => localStorage.getItem(HIDDEN_KEY) === '1'
+  )
+  const [width, setWidth] = useState(() => {
+    const v = parseInt(localStorage.getItem(WIDTH_KEY) || '', 10)
+    return Number.isFinite(v) ? Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, v)) : WIDTH_DEFAULT
+  })
   const uploadInputRef = useRef<HTMLInputElement>(null)
+  const uploadDirInputRef = useRef<HTMLInputElement | null>(null)
+  const [tasks, setTasks] = useState<SftpTask[]>([])
+
+  // 传输队列统一展示：订阅推送 + 初始拉取（跨 session 全量任务）
+  useEffect(() => {
+    let mounted = true
+    const off = api.sftp.onTasks((t) => {
+      if (mounted) setTasks(t)
+    })
+    void api.sftp
+      .listTasks()
+      .then((t) => {
+        if (mounted) setTasks(t)
+      })
+      .catch(() => {})
+    return () => {
+      mounted = false
+      off()
+    }
+  }, [])
+
+  // 左缘拖拽调宽：mousemove 实时更新，mouseup 落盘
+  const onResizeStart = (e: React.MouseEvent): void => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startWidth = width
+    let current = startWidth
+    const onMove = (ev: MouseEvent): void => {
+      current = Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, startWidth + (startX - ev.clientX)))
+      setWidth(current)
+    }
+    const onUp = (): void => {
+      localStorage.setItem(WIDTH_KEY, String(current))
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('mouseup', onUp)
+    }
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('mouseup', onUp)
+  }
 
   const refresh = useCallback(
     async (dir: string) => {
@@ -72,9 +143,6 @@ export default function FilePanel({
       setError(null)
       try {
         const list = await api.sftp.list(sessionId, dir)
-        list.sort((a, b) =>
-          a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1
-        )
         setEntries(list)
         setPath(dir)
         setPathInput(dir === '.' ? '.' : dir)
@@ -87,10 +155,45 @@ export default function FilePanel({
     [sessionId]
   )
 
+  // 展示列表：隐藏文件开关 + 过滤 + 排序（目录始终优先），纯渲染期计算
+  const visibleEntries = useMemo(() => {
+    const kw = filter.trim().toLowerCase()
+    const list = entries.filter(
+      (e) =>
+        (showHidden || !e.name.startsWith('.')) &&
+        (!kw || e.name.toLowerCase().includes(kw))
+    )
+    const sign = sortAsc ? 1 : -1
+    return [...list].sort(
+      (a, b) =>
+        (a.isDir === b.isDir ? 0 : a.isDir ? -1 : 1) ||
+        sign * SORT_CMP[sortKey](a, b)
+    )
+  }, [entries, filter, showHidden, sortKey, sortAsc])
+
+  const toggleSort = (key: SortKey): void => {
+    if (key === sortKey) setSortAsc((v) => !v)
+    else {
+      setSortKey(key)
+      setSortAsc(true)
+    }
+  }
+
+  const toggleHidden = (): void => {
+    setShowHidden((v) => {
+      localStorage.setItem(HIDDEN_KEY, v ? '0' : '1')
+      return !v
+    })
+  }
+
+  // 最新 followTarget 的 ref：open 完成后的首刷要用它，避免覆盖先到的跟随
+  const followRef = useRef(followTarget)
+  followRef.current = followTarget
+
   useEffect(() => {
     api.sftp
       .open(sessionId)
-      .then(() => refresh('.'))
+      .then(() => refresh(followRef.current?.path ?? '.'))
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
     const off = api.sftp.onProgress(sessionId, (p) => setProgress(p))
     return () => {
@@ -104,20 +207,45 @@ export default function FilePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress?.done])
 
-  const handleUpload = async (localPaths: string[]): Promise<void> => {
+  // 终端目录跟随：cd 已在 TerminalView 侧验证目录存在，直接切换
+  useEffect(() => {
+    if (!followTarget) return
+    void refresh(followTarget.path)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followTarget?.nonce])
+
+  // 上传全部走传输队列（排队后台跑，统一展示进度）
+  const handleUpload = (localPaths: string[]): void => {
     if (localPaths.length === 0) return
     setError(null)
-    try {
-      await api.sftp.upload(sessionId, localPaths, path)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+    void api.sftp
+      .enqueueUpload(sessionId, localPaths, path)
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+  }
+
+  // 文件夹上传：Electron 由首文件绝对路径 + 相对路径推出所选文件夹根，交给主进程递归；
+  // mock 无真实路径，直接传相对路径由 mock 层按段建目录
+  const handleDirUpload = (files: File[]): void => {
+    if (files.length === 0) return
+    const abs = api.filePathForFile(files[0])
+    const rel = files[0].webkitRelativePath
+    if (abs && rel && rel.includes('/')) {
+      const root = abs.slice(0, abs.length - rel.length).replace(/\/+$/, '')
+      handleUpload([root])
+    } else {
+      handleUpload(files.map((f) => f.webkitRelativePath || f.name))
     }
   }
 
+  // 下载走传输队列：先选保存路径（不启动传输），再入队
   const handleDownload = async (entry: SftpFileEntry): Promise<void> => {
     setError(null)
     try {
-      await api.sftp.download(sessionId, joinPath(path, entry.name), entry.name)
+      const dest = await api.sftp.pickSavePath(entry.name)
+      if (!dest) return
+      void api.sftp
+        .enqueueDownload(sessionId, joinPath(path, entry.name), dest)
+        .catch((e) => setError(e instanceof Error ? e.message : String(e)))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -163,6 +291,7 @@ export default function FilePanel({
   return (
     <div
       className={`file-panel ${dragOver ? 'drag-over' : ''}`}
+      style={{ width }}
       onDragOver={(e) => {
         e.preventDefault()
         setDragOver(true)
@@ -172,11 +301,12 @@ export default function FilePanel({
         e.preventDefault()
         setDragOver(false)
         const paths = Array.from(e.dataTransfer.files)
-          .map((f) => (f as File & { path?: string }).path || f.name)
+          .map((f) => api.filePathForFile(f) || f.name)
           .filter(Boolean)
         handleUpload(paths)
       }}
     >
+      <div className="fp-resizer" onMouseDown={onResizeStart} />
       <div className="fp-nav">
         <select
           className="fp-quick-dir"
@@ -233,15 +363,28 @@ export default function FilePanel({
             )
           )}
         </div>
+        <input
+          className="fp-filter"
+          placeholder="过滤当前目录…"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
         <button className="fp-btn" title="刷新" onClick={() => refresh(path)}>
           ⟳
+        </button>
+        <button
+          className={`fp-btn ${showHidden ? 'active' : ''}`}
+          title={showHidden ? '隐藏以 . 开头的文件' : '显示以 . 开头的隐藏文件'}
+          onClick={toggleHidden}
+        >
+          👁
         </button>
         <button
           className="fp-btn"
           title="新建文件夹"
           onClick={() => setCreating(true)}
         >
-          ＋
+          +
         </button>
         <button
           className="fp-btn"
@@ -249,6 +392,13 @@ export default function FilePanel({
           onClick={() => uploadInputRef.current?.click()}
         >
           ↑
+        </button>
+        <button
+          className="fp-btn"
+          title="上传文件夹"
+          onClick={() => uploadDirInputRef.current?.click()}
+        >
+          ⇧
         </button>
         <button className="fp-btn" title="关闭面板" onClick={onClose}>
           ×
@@ -260,9 +410,22 @@ export default function FilePanel({
           style={{ display: 'none' }}
           onChange={(e) => {
             const paths = Array.from(e.target.files ?? [])
-              .map((f) => (f as File & { path?: string }).path || f.name)
+              .map((f) => api.filePathForFile(f) || f.name)
               .filter(Boolean)
             handleUpload(paths)
+            e.target.value = ''
+          }}
+        />
+        <input
+          ref={(el) => {
+            uploadDirInputRef.current = el
+            if (el) el.setAttribute('webkitdirectory', '')
+          }}
+          type="file"
+          multiple
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            handleDirUpload(Array.from(e.target.files ?? []))
             e.target.value = ''
           }}
         />
@@ -271,6 +434,19 @@ export default function FilePanel({
       {error && <div className="fp-error">{error}</div>}
 
       <div className="fp-list">
+        <div className="fp-row fp-head">
+          <span className="fp-icon" />
+          <span className="fp-name fp-sort" onClick={() => toggleSort('name')}>
+            名称{sortKey === 'name' ? (sortAsc ? ' ↑' : ' ↓') : ''}
+          </span>
+          <span className="fp-size fp-sort" onClick={() => toggleSort('size')}>
+            大小{sortKey === 'size' ? (sortAsc ? ' ↑' : ' ↓') : ''}
+          </span>
+          <span className="fp-time fp-sort" onClick={() => toggleSort('mtime')}>
+            修改时间{sortKey === 'mtime' ? (sortAsc ? ' ↑' : ' ↓') : ''}
+          </span>
+          <span className="fp-actions" />
+        </div>
         {creating && (
           <div className="fp-row">
             <span className="fp-icon">📁</span>
@@ -288,7 +464,7 @@ export default function FilePanel({
             />
           </div>
         )}
-        {entries.map((entry) => (
+        {visibleEntries.map((entry) => (
           <div
             key={entry.name}
             className="fp-row"
@@ -320,15 +496,13 @@ export default function FilePanel({
             </span>
             <span className="fp-time">{formatTime(entry.mtime)}</span>
             <span className="fp-actions">
-              {!entry.isDir && (
-                <button
-                  className="fp-op"
-                  title="下载"
-                  onClick={() => handleDownload(entry)}
-                >
-                  ↓
-                </button>
-              )}
+              <button
+                className="fp-op"
+                title="下载"
+                onClick={() => handleDownload(entry)}
+              >
+                ↓
+              </button>
               <button
                 className="fp-op"
                 title="重命名"
@@ -349,42 +523,114 @@ export default function FilePanel({
             </span>
           </div>
         ))}
-        {!loading && entries.length === 0 && !creating && (
-          <div className="fp-empty">空目录</div>
-        )}
+        {!loading && visibleEntries.length === 0 && !creating &&
+          (entries.length === 0 ? (
+            <EmptyState
+              icon="📂"
+              title="空目录"
+              desc="把文件拖进来即可上传，也可以点右侧按钮选择文件"
+              actionLabel="上传文件"
+              onAction={() => uploadInputRef.current?.click()}
+            />
+          ) : (
+            <EmptyState
+              icon="🔍"
+              title="没有匹配的文件"
+              desc={
+                showHidden
+                  ? '换个过滤关键词试试'
+                  : '部分隐藏文件未显示，可点右上角 👁 开启'
+              }
+            />
+          ))}
         {loading && <div className="fp-empty">加载中...</div>}
       </div>
 
-      {progress && !progress.done && (
-        <div className="fp-progress">
-          <span className="fp-progress-file" title={progress.file}>
-            {progress.file}
-          </span>
-          <div className="fp-progress-bar">
-            <div
-              className="fp-progress-inner"
-              style={{ width: `${progress.percent}%` }}
-            />
-          </div>
-          <span className="fp-progress-pct">{progress.percent}%</span>
-          <button
-            className="fp-op danger"
-            title="取消传输"
-            onClick={() => api.sftp.cancel(sessionId)}
-          >
-            ×
-          </button>
-        </div>
-      )}
       {progress?.done && progress.error && (
         <div className="fp-error">传输失败：{progress.error}</div>
       )}
+
+      {tasks.length > 0 && (
+        <div className="fp-queue">
+          <div className="fp-queue-head">
+            <span>
+              传输队列 ·{' '}
+              {tasks.filter((t) => t.status === 'running' || t.status === 'queued').length} 进行中
+            </span>
+            <button
+              className="fp-queue-clear"
+              onClick={() => void api.sftp.clearFinishedTasks()}
+            >
+              清空已完成
+            </button>
+          </div>
+          {tasks.map((t) => {
+            const active = t.status === 'queued' || t.status === 'running' || t.status === 'paused'
+            const statusText =
+              t.status === 'queued'
+                ? '排队中'
+                : t.status === 'running'
+                  ? `${t.file || t.label} ${t.percent}%`
+                  : t.status === 'paused'
+                    ? '已暂停'
+                    : t.status === 'done'
+                      ? '完成'
+                      : t.status === 'cancelled'
+                        ? '已取消'
+                        : '失败'
+            return (
+              <div key={t.id} className={`fp-queue-row st-${t.status}`}>
+                <span className="fp-queue-dir">{t.kind === 'upload' ? '⇧' : '⇩'}</span>
+                <span className="fp-queue-label" title={t.error || t.label}>
+                  {t.label}
+                </span>
+                <div className="fp-queue-bar">
+                  <div
+                    className="fp-queue-inner"
+                    style={{ width: `${t.percent}%` }}
+                  />
+                </div>
+                <span className="fp-queue-status" title={t.error}>
+                  {statusText}
+                </span>
+                {active && (
+                  <button
+                    className="fp-op"
+                    title={t.status === 'paused' ? '继续' : '暂停'}
+                    onClick={() =>
+                      void (t.status === 'paused'
+                        ? api.sftp.resumeTask(t.id)
+                        : api.sftp.pauseTask(t.id))
+                    }
+                  >
+                    {t.status === 'paused' ? '▶' : '⏸'}
+                  </button>
+                )}
+                {active && (
+                  <button
+                    className="fp-op danger"
+                    title="取消任务"
+                    onClick={() => void api.sftp.cancelTask(t.id)}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+
       {pendingRemove && (
         <ConfirmModal
           title={pendingRemove.isDir ? '删除文件夹' : '删除文件'}
-          message={`确定删除${pendingRemove.isDir ? '文件夹' : '文件'}「${pendingRemove.name}」吗？`}
+          message={
+            pendingRemove.isDir
+              ? `确定删除文件夹「${pendingRemove.name}」吗？\n文件夹内的全部内容会被一并删除。`
+              : `确定删除文件「${pendingRemove.name}」吗？`
+          }
           danger
-          okText="删 除"
+          okText="删除"
           onOk={() => {
             const entry = pendingRemove
             setPendingRemove(null)

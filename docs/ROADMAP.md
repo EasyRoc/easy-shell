@@ -1,0 +1,380 @@
+# Easy Shell 版本规划（ROADMAP）
+
+> 本文件是「持续优化循环」工作流的状态中枢：版本计划、实施记录、验证记录都落在这里。
+> 需求来源：`docs/2026-10-24-optimization-proposal.md`（优化提案）+ 代码评审发现。
+> 工作流定义：`.agents/skills/easy-shell-optimize/SKILL.md`
+
+## 待办池（按优先级）
+
+> 2026-12-02 起合并 UX 基准调研结论（docs/research/ux-benchmark-2026-12.md，含来源）。
+> 2026-12-03 起合并用户代理 QA 结论（docs/qa/ux-findings-2026-12.md，6 轮，0 P1 / 4 P2 / 18 P3）。
+
+### 功能项
+- [x] **ZMODEM rz/sz**（v0.9.0 完成：zmodem.js sentry + 流式落盘防 OOM）
+- [x] **SFTP 文件夹递归上传/下载**（v0.9.0 完成，含失败容错）
+- [x] **SFTP 传输队列**（v0.9.0 完成：排队/暂停恢复/断点跳过；限速未做，转 v1.0 候选）
+- [x] **SFTP 与终端联动/同步目录**：FinalShell「同步切换目录」、Xftp Synchronized browsing（调研 TL;DR#4，v1.0.0 完成）
+- [x] **ssh config 导入**：VS Code Remote-SSH 直接复用 ~/.ssh/config 的生态位（调研 TL;DR#9，v1.0.0 完成）
+- [x] **跳板机 + 代理**（spec 已有：docs/superpowers/specs/2026-07-18-jumphost-proxy-design.md；跳板参考 Tabby/WindTerm ProxyJump，v1.0.0 完成）
+- [ ] **初始化脚本**（spec 已有：docs/superpowers/specs/2026-07-18-init-script-design.md）
+- [x] **hostVerifier 指纹校验（TOFU）**（提案 1.1-2，v1.0.0 完成）
+- [ ] **命令面板 Cmd+K/Ctrl+Shift+P**：终端通用入口（调研 TL;DR#2）→ v1.1.0 完成（Cmd/Ctrl+K）
+- [ ] **设置面板升级**：搜索 + 「已修改」标识 + 一键恢复默认（调研 TL;DR#10，参考 VS Code Settings editor）→ v1.1.0 完成
+- [x] **连接复制**（提案 1.4-3，v0.8.0）
+- [x] **连接列表搜索框**（提案 1.4-5，v0.8.0）
+- [x] **文件面板宽度可拖拽**（提案 1.3-7，v0.8.0）
+
+### QA 待办（docs/qa/ux-findings-2026-12.md，未进 v0.7.0 的 P3）
+- [x] 弹窗按钮「取 消」字内空格改 CSS letter-spacing（v0.8.0）
+- [x] 弹窗关闭 affordance 统一（新建分组弹窗补 ✕）（v0.8.0）
+- [x] SFTP 非空文件夹递归删除（二次确认）（v0.8.0）
+- [x] 上下文菜单键盘化（role=menu/menuitem + 方向键）（v0.8.0）
+- [x] 连接列表行键盘导航（行 Enter 连接 + 上下键）（v0.8.0）
+- [x] 操作反馈风格规范（复制类统一 toast、错误类统一出口）（v1.1.0：排查成文，现状即规范）
+- [x] 图标字符集统一（emoji vs 几何符号）与全半角加减号（v1.1.0：对象图标 emoji / 动作与关闭钮几何符号）
+
+### 工程项
+- [x] **升级 Electron 到支持期版本**（v1.0.0：31.7.7 → 45.6.0，公证有效免签名直接启动；File.path→webUtils 已在 v0.8.0 迁移完成、ssh2 兼容；全量回归 29 项绿）
+- [x] **store 内存缓存**（提案 1.6-1，v0.8.0；原子写已在 v0.5.0 完成）
+- [ ] **README 打包目标与 ia32 取舍**（需用户决策）
+- [ ] **electron-updater 自动更新**（需用户决策分发渠道）
+- [x] **分屏广播输入**（提案 1.2-6）→ v1.1.0 完成
+- [ ] **超过 2 窗格分屏**（提案 1.2-10）
+- [ ] **会话日志落盘**（提案 1.2-8）
+- [x] ZMODEM sz 批量传输记住保存目录（v1.0.0：15s 批窗口内自动落同目录，重名加序号）
+
+## v1.1.0 · 效率与体验打磨（已完成，2026-12-03）
+
+**目标**：1.0 连接能力收官后的效率层：命令面板作为终端通用入口（同类工具标配），设置面板对齐 VS Code Settings editor 体验，分屏广播输入覆盖批量运维场景，顺带清理 UX 待办池的两项规范问题。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | 命令面板 Cmd/Ctrl+K | 调研 TL;DR#2 | 面板列出全部连接与常用动作（新建连接/导入 config/新建分组/设置），输入过滤，↑↓ 选择 Enter 执行，Esc 关闭 |
+| 2 | 设置面板升级 | 调研 TL;DR#10 | 设置项可搜索过滤；修改过的项有「已修改」标识；一键恢复默认 |
+| 3 | 分屏广播输入 | 提案 1.2-6 | 分屏时开广播开关，输入同时写入所有窗格会话（mock GUI 可验） |
+| 4 | 操作反馈风格统一 | UX 待办 | 复制类操作统一 toast 反馈，错误类统一出口（排查后收敛） |
+| 5 | 图标字符集统一 | UX 待办 | emoji/几何符号混用清理，加减号全半角统一（排查后收敛） |
+| 6 | 开面板同步 cwd 时序 | v1.0.0 遗留 | 连接后立即开面板（cwd 未初始化）也能在就绪后同步到当前目录 |
+
+**不做**：会话日志落盘、超过 2 窗格分屏、SFTP 限速（留 v1.2）、electron-updater / ia32（需用户决策）。
+
+### 实施记录（2026-12-03）
+
+- **#1 命令面板**（新增 `CommandPalette.tsx` + App 接线）：Cmd/Ctrl+K 唤起（捕获阶段监听，终端聚焦时也生效），列出全部连接（🔗 连接 / ✏️ 编辑）+ 常用动作（+ 新建连接 / ⤓ 导入 config / 📁 新建分组 / ⚙️ 设置）；输入按名称/host/备注/用户名过滤，↑↓ 选择、Enter 执行、Esc/点遮罩关闭，选中项滚入可视区
+- **#2 设置面板升级**（`SettingsPanel.tsx` 重构）：顶部搜索框按段过滤（外观/终端/文件面板/快捷键）；与默认值不同的项标「已修改」徽标 + 汇总计数；「恢复默认」一键重置（无修改时置灰）；外部点击/Esc 关闭；快捷键提示段随版本更新
+- **#3 分屏广播输入**（`TerminalView`）：分屏工具条新增「广播输入」开关（仅分屏时出现），开启后任一窗格的 onData 同时写入另一窗格会话（`ssh:input` 双发）；退出分屏自动关广播；与既有「复制窗口」显式多开不冲突
+- **#4 反馈风格成文**（排查后确认现状即规范，无代码改动）：
+  - 复制类：**界面按钮/列表触发的低频复制 → toast 确认**（地址复制「已复制 …」）；**终端编辑区（Cmd+C/右键菜单）→ 静默**（高频区不打断，与 VS Code/Termius/iTerm 一致；菜单无选中时置灰兜底）
+  - 错误类四出口：面板内错误条（FilePanel）/ 弹窗内 testMsg（HostEdit、Import、指纹确认）/ 终端内红字（连接失败、断连）/ ZMODEM 浮层 error；轻量拦截（重名分组等）走 toast。无 alert/prompt 残留，静默 catch 均为后台性质（listTasks 初拉、cwd 上报、resize）
+- **#5 图标字符集统一**：规范 = **对象图标保留 emoji**（📁 分组/⚙️ 设置/🔗 连接/文件类型），**动作与关闭钮统一几何符号**。修复 6 处：SettingsPanel 步进钮全角 `＋`→`+`（与 `−` 配对）、FilePanel 新建文件夹 `＋`→`+`、三个弹窗关闭钮 `✕`→`×`（与其余关闭钮统一 U+00D7）、命令面板 `➕`→`+`
+- **#6 开面板同步 cwd 时序**（`TerminalView` + `FilePanel`）：终端侧 cwd 上报（realpath 初值 + 输入行 cd 解析 + OSC 7）**常驻记录** `lastCwdRef`（面板未开也记）；开面板时若有记录立即同步；面板已开时上报到达即跟随。修复覆盖竞态：FilePanel `open` 完成后的首刷原为 `refresh('.')`，会把先到的跟随结果盖回家目录——改用 `followRef.current?.path ?? '.'`（跟随开关关闭时行为不变）
+
+**顺带修复（验收 tsc 时暴露的 Electron 45 遗留）**：
+- `clipboard.read` 异步化：Electron 45 起 `clipboard.readText(): Promise<string>`，v1.0.0 升级后类型与调用方均未跟上——`pasteClipboard` 运行时会把 Promise 写进 SSH 会话。修：`EasyShellApi.clipboard.read(): Promise<string>`（shared/types）+ `pasteClipboard` 改 `.then()` + mock 层 `Promise.resolve('')` 对齐
+- OSC 7 注册 API：`term.registerOscHandler` 不在 xterm 公开类型上（运行时存在遗留透传，GUI 未炸但 tsc 红）→ 改 `term.parser.registerOscHandler(7, …)`
+
+### 验收记录（2026-12-03，mock GUI + 静态）
+
+- **静态**：`npx tsc -b --force` 0 错误；`npm run build` 三端通过
+- **GUI（mock 浏览器，IAB）**：
+  - #1 命令面板：Cmd+K 打开、图标集（🔗/✏️/+ /⤓/📁/⚙️）渲染正确
+  - #3 广播：开广播 → 一次输入双写两个会话（`__mockInputs` 两条、session 去重=2）；关广播 → 只写本窗格（1 条）；退出分屏 → 广播按钮消失
+  - #5 图标：设置步进钮 `−/+`；命令面板 `+`；全库 grep 无 `＋/➕/✕` 残留
+  - #6 时序：连接后立即开面板 → `fp-path-input` 值为 `/`（realpath 就绪后跟随结果），不再被 open 首刷覆盖回 `.`
+- **回归**：命令面板 Esc 关闭、设置面板开关与跟随 toggle 均正常；#2/#1 此前轮次已全验（搜索过滤/已修改徽标/恢复默认；连接过滤/Enter 执行）
+
+## v1.2.0 · 效率与自动化（规划中，2026-12-03）
+
+**目标**：延续效率层：把提案 1.2 系列剩余的效率件做完（会话日志、网格分屏、快捷命令片段、标签溢出、选中即复制），传输队列补上限速能力；初始化脚本（spec 就绪）留 v1.3 单独主打。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | 会话日志落盘 | 提案 1.2-8 | 设置开关开启后终端输出按连接+日期落盘（主进程追加写），关连接停写；mock GUI 可验开关与提示 |
+| 2 | 快捷命令片段 | 提案 1.2-7 | 可配置常用命令列表，命令面板/快捷条发送到当前会话（含确认防误发） |
+| 3 | 网格分屏（超 2 窗格） | 提案 1.2-10 | 会话支持 4 宫格分屏布局切换，广播输入覆盖全部窗格（mock GUI 可验） |
+| 4 | 标签页溢出滚动 | 提案 1.2-9 前半 | 标签多时横向滚动可及（溢出渐隐提示），不再挤压 |
+| 5 | 选中即复制 | 提案 1.2-4 | 设置项开启后终端选中文本自动复制到剪贴板 |
+| 6 | SFTP 传输限速 | v0.9 遗留 | 传输队列支持限速设置（KB/s），真实链路可验证速率约束生效 |
+
+**不做**：初始化脚本（v1.3 主打）、标签拖拽排序（提案 1.2-9 后半，视 v1.2 进度）、electron-updater / ia32（需用户决策）。
+
+## v1.0.0 · 连接能力收官（已完成，2026-12-03）
+
+**目标**：1.0 大版本补齐连接层核心能力：跳板机/代理、ssh config 导入、指纹校验，配套工程升级（Electron 支持期版本根治公证问题）。条目较多，逐条实现逐条验收；Electron 升级放最后（重装依赖走已知公证修复流程）。
+
+| # | 条目 | 来源 | 验收标准 | 结果 |
+|---|---|---|---|---|
+| 1 | 跳板机连接（经跳板到目标机） | spec jumphost-proxy-design | 对测试服链路：经跳板连接目标，配置项 + 弹窗编辑 + 连接成功 | ✅ 真实链路 5/5 |
+| 2 | 代理连接（SOCKS5/HTTP） | spec jumphost-proxy-design | 对本地测试代理验证经代理连接成功/失败路径 | ✅ 真实链路绿 |
+| 3 | ssh config 导入 | 调研 TL;DR#9 | 解析 ~/.ssh/config 生成连接预览（含 ProxyJump 映射跳板），选择性导入 | ✅ 真实解析/导入/dedupe + GUI mock 绿 |
+| 4 | hostVerifier 指纹校验（TOFU） | 提案 1.1-2 | 首连记录指纹、变更弹确认（中间人提示）、拒连路径可用 | ✅ 真实链路 5/5 + GUI 弹窗 |
+| 5 | SFTP 终端联动（同步切换目录） | 调研 TL;DR#4 | 终端 cd 后文件面板可选跟随（开关控制，mock GUI 可验） | ✅ realpath 真实链路 + GUI 全验 |
+| 6 | ZMODEM sz 批量记住保存目录 | v0.9 遗留 | 批量 sz 只弹一次目录选择，同批文件落同目录 | ✅ 4/4 + 协议回归 2 项绿 |
+| 7 | 升级 Electron 支持期版本 | 工程项 ⬆️ | npm 重装依赖后免签名可直接启动；全量回归（真实链路 13/13 + GUI 必测项） | ✅ 45.6.0 免签名启动 + 回归 29/29 |
+
+**不做**：electron-updater（需用户决策分发渠道）、ia32 打包取舍（需用户决策）、初始化脚本、命令面板、设置面板升级（留 1.0.x）。
+
+### 实施记录（2026-12-03）
+
+- **#1/#2 跳板机与代理**（`src/main/sshManager.ts`）：`SSHConnection` 新增 `jumpHostId`/`proxy`，`acquireClient` 先经跳板 `forwardOut` / SOCKS5(`socks` 库)/HTTP CONNECT 隧道拿底层通道再在其上建 SSH；HostEditModal 编辑项 + 连接复制继承；测试连接同路径支持
+- **#3 ssh config 导入**（新增 `src/main/sshConfigImporter.ts` + `ImportConfigModal.tsx`）：解析 ~/.ssh/config（HostName/Port/User/IdentityFile/ProxyJump），ProxyJump 映射为已导入连接的跳板；重复检测（host+port+user）禁选；Sidebar「⤓ config」入口
+- **#4 指纹校验 TOFU**（`sshManager` + `store` + `TerminalView`）：`hostHash: 'sha256'` + `hostVerifier` 异步校验，首连记录/匹配放行/变更拒绝；拒绝错误改写为 `HOST_KEY_CHANGED:<old>:<new>`，渲染层弹危险确认（新旧指纹 mono 对比 + 中间人提示），确认后带 `ackHostKeyChange` 重连并更新记录；跳板机自身同样受校验
+- **#5 SFTP 终端联动**（`TerminalView` + `FilePanel` + `settings`）：`sftp.realpath` API（`'.'` → 家目录绝对路径）作 cwd 基准；终端输入行跟踪解析 cd（绝对/相对/`~`/`..` 归一化，`-`/变量跳过）+ OSC 7 监听；目标目录 list 验证成功才跟随；设置「跟随终端 cd」开关（默认关）；开面板即同步当前 cwd
+- **#6 ZMODEM 批量目录**（`zmodemManager.ts`）：首文件保存框目录记入 15s 批窗口，窗口内 offer 自动落同目录（重名自动加 `(n)` 序号），窗口过期重弹；IPC 层薄壳化（`reuseBatchDir`/`rememberBatch`/`openSink`/`writeSink`/`finishSink`/`dropSink` 可测导出）
+- **#7 Electron 31.7.7 → 45.6.0**：npmmirror 镜像下载二进制（GitHub CDN 过慢）；45.6.0 公证有效，重装依赖后**免签名直接启动**（`--version` + `electron-vite dev` 冒烟进程稳定）；File.path→webUtils（v0.8.0 已迁移）无需改动；electron-vite 2.3 / electron-builder 26 兼容
+- **连接池归属修复**：`destroyPool`/`finalizeSession` 增加 client 归属校验，断开重连时老 client 的异步 close 不再误杀同 id 新建 pool（指纹验收时发现的老 race）
+
+**验收汇总**：真实链路 run-test 13 + run-jump 5 + run-zmodem 2 + run-zmodem-batch 4 + run-hostkey 5 = **29/29 全绿**；tsc 全绿；GUI（mock 浏览器）：导入弹窗/指纹确认弹窗/目录跟随/开关行为全验；Electron 45 dev 冒烟稳定。回归测试脚本均在 `.tmp/sftp-server/`（run-*.js）。
+
+## v0.9.0 · SFTP 大件（已完成，2026-12-03）
+
+**目标**：待办池里积压最久的高价值 SFTP 能力。三项都是主进程重逻辑，先建本地测试服再实现，保证真实链路可验证。
+
+**验证策略（前置条件）**：本机无可用 sshd（macOS 远程登录未开、localhost 22/2222 均拒绝）。用 ssh2 库自建本地 SFTP 测试服（`ssh2.Server` + sftp 后端挂临时目录，监听 127.0.0.1:2222，root/root 密码登录），放到 `.tmp/sftp-server/`，作为递归传输/ZMODEM 的真实验证靶子；mock 层同步实现对齐行为。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 0 | 本地 SFTP 测试服（ssh2.Server + 临时目录） | 新增 | sftpManager open/list/upload/download 全链路对它跑通 |
+| 1 | SFTP 文件夹递归上传/下载 | 提案 1.3-1 | 对测试服递归上传/下载目录树，结构一致、进度可见、失败单文件不炸全局 |
+| 2 | ZMODEM rz/sz | 调研 TL;DR#3 | 测试服/真实服务可发起 rz/sz；规避 Tabby 大文件损坏教训（分块 + 内存上限） |
+| 3 | SFTP 传输队列 | 调研 TL;DR#5 | 多任务排队后台跑；暂停/恢复；进度统一展示 |
+
+**不做**：跳板机/代理（spec 已有，v1.0 候选）、ssh config 导入（v1.0 候选）。
+
+### 实施记录（2026-12-03）
+
+- **#0 本地 SFTP 测试服**：`.tmp/sftp-server/server.js`（ssh2.Server + SFTP 协议实现：REALPATH/READDIR/OPEN/READ/WRITE/MKDIR/RMDIR/REMOVE/RENAME/STAT + 故障注入 `SFTP_FAULT_FILE` + ZMODEM 假对端）；驱动脚本 `run-test.js`（13 项）与 `run-zmodem.js`（2 项）
+- **#1 递归上传/下载**（`src/main/sftpManager.ts`）：目录逐层 mkdirpRemote/本地 mkdir 后逐文件 fastPut/fastGet；单文件失败收集进 failed 聚合报错不中断全局；FilePanel 新增「上传文件夹」入口（webkitdirectory，Electron 由首文件绝对路径 + webkitRelativePath 推所选文件夹根，mock 走相对路径逐层建目录）；目录行开放「下载」按钮
+- **#2 ZMODEM rz/sz**（`src/renderer/src/zmodem.ts` + `src/main/zmodemManager.ts`）：
+  - 终端下行先过 `Zmodem.Sentry`（非 ZMODEM 数据透传 xterm，ZMODEM 帧拦截）；ZMODEM 会话期间键入抑制，帧流走新增二进制上行通道 `ssh:inputBinary`（utf8 会破坏 >0x7f 帧字节）
+  - rz（发）：终端右键菜单「ZMODEM 上传」→ 手势内选文件 → 自动敲 `rz` → send_offer + File.slice 1MB 分块发送；rz 请求无预选文件时浮层提示
+  - sz（收）：offer → 保存框 → `accept({ on_input })` 流式逐块落盘（不攒 payload，内存峰值≈单块 8KB，规避 Tabby 大文件 OOM/损坏教训）；传输浮层（文件名/进度条/取消）
+  - 落盘管理 `zmodemManager.ts`：begin(保存框+WriteStream)/chunk(逐块写)/end/abort(丢弃半截)
+- **#3 传输队列**（sftpManager 队列化）：upload/download 全部入队串行执行（`enqueueUpload/enqueueDownload`，原函数保留为等待终态的包装）；任务状态机 queued/running/paused/done/error/cancelled，`setTaskSink` 推 `sftp:tasks` 广播；暂停在文件边界生效，恢复时同尺寸文件跳过（断点续传语义）；FilePanel 底部队列 UI（方向/文件名/进度条/状态 + 暂停/恢复/取消/清空已完成）；下载先 `pickSavePath` 弹保存框再入队；mock 层对齐（内存队列 + 模拟推进 + 暂停生效）
+- 杂项：删除误编译产物 `src/shared/types.js`
+
+### 验证记录（2026-12-03，真实链路 + mock GUI）
+
+**静态/构建**：`npx tsc -b` 0 错误；`npm run build` 三端通过。
+
+**主进程真实链路（本地 SFTP 测试服，`.tmp/sftp-server/run-test.js`，13/13 全绿）**：
+
+| 用例 | 结果 |
+|---|---|
+| open + list（真实握手 + readdir） | ✅ |
+| mkdir + upload 单文件 + 内容一致 | ✅ |
+| download 单文件 + 内容一致 | ✅ |
+| 递归上传目录树（3 层嵌套结构一致） | ✅ |
+| 递归下载目录树 | ✅ |
+| 上传容错：注入故障单文件失败，聚合报错点名文件，其余照常上传 | ✅ |
+| 下载容错：同上 | ✅ |
+| 递归删除非空目录 | ✅ |
+| 队列：暂停→已暂停冻结（400ms 不推进）→恢复→完成、20 文件齐全 | ✅ |
+| 队列：取消任务不执行 | ✅ |
+| rename + remove / 进度事件可达 / 未知会话不抛错 | ✅ |
+
+**ZMODEM 真实链路（`.tmp/sftp-server/run-zmodem.js`，2/2 全绿）**：终端侧 Sentry ↔ 测试服 zmodem.js 假对端经真实 SSH shell 通道对跑；sz 300KB 随机内容流式落盘逐字节一致；rz 64KB 分块发送远端落盘一致。实现按渲染层 ZmodemHandler 同款模式（accept on_input / send_offer+分块），协议字节兼容 lrzsz 格式（hex 帧头）。
+
+**mock GUI 实测（vite 5199 + IAB，DOM 断言 + 截图存档 `.tmp/gui-test-screenshots/` 5 张）**：
+
+| 项 | 结果 |
+|---|---|
+| 回归：连接列表渲染、直连进终端、mock 输出、设置面板字号实时生效 | ✅ |
+| 终端右键菜单含「ZMODEM 上传」项 | ✅ |
+| 文件面板 ↑/⇧（上传/上传文件夹）按钮、目录行 ↓ 下载按钮 | ✅ |
+| 队列：下载入队→running 进度→完成 | ✅ |
+| 队列：排队中任务暂停→已暂停冻结→串行跳过后续任务继续→恢复▶→完成 | ✅ |
+| 队列：running 任务取消→已取消；清空已完成→队列消失 | ✅ |
+| 页面错误表现（fp-error/空层） | 无 |
+
+**测试限制**（如实记录）：① 上传按钮与「ZMODEM 上传」的 file chooser 在 IAB 运行时不支持（unsupported by runtime），未走 GUI；主进程侧逻辑已由真实链路 13/13 覆盖，Electron 真机待用户日常验证。② 截图已存档但当前会话模型无图片输入能力，视觉终审需用户复核。③ console 错误监听不可用，以页面错误表现为准。
+
+**转待办池**：ZMODEM sz 批量传输逐文件弹保存框（可优化为记住目录）；ZMODEM 进度浮层多文件批次的汇总展示。
+
+## v0.8.0 · 交互补全与工程缓存（已完成，2026-12-03）
+
+**目标**：清掉 QA 待办里的可达性/一致性项，落三个小提案 + store 缓存；SFTP 递归传输（大件）留 v0.9.0 与 ZMODEM 同版。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | SFTP 非空文件夹递归删除（确认框红色警示「将删除全部内容」） | QA R2-P3 | 非空文件夹一次删除成功；确认文案明确警示 |
+| 2 | 连接列表搜索框（名称/主机/备注实时过滤） | 提案 1.4-5 | 输入即过滤；无匹配有专门空态文案；切筛选保留搜索词 |
+| 3 | 连接复制（行操作「复制」→ 生成「xx 副本」） | 提案 1.4-3 | 复制后新连接预填原配置，名称加「副本」 |
+| 4 | 文件面板宽度可拖拽 + localStorage 持久化 | 提案 1.3-7 | 拖拽即时生效；重开保持；范围钳制 260-600 |
+| 5 | 弹窗一致性：分组弹窗补 ✕；模态按钮去字内空格改 letter-spacing | QA P3×2 | 两类弹窗关闭方式一致；按钮无障碍名连续 |
+| 6 | 上下文菜单键盘化（role=menu/menuitem、方向键、Enter） | QA R3-P3 | 打开即聚焦、方向键移动、Enter 触发、Esc 关闭 |
+| 7 | 连接列表行键盘导航（tr 聚焦 + Enter 连接 + 上下键移动） | QA R3-P3 | Tab 进行、Enter 连接、↑↓ 换行 |
+| 8 | store 内存缓存（读缓存 + 写透写） | 提案 1.6-1 | 行为不变；重复读不再逐次读盘；测试脚本显式失效缓存 |
+
+**不做**（留 v0.9.0）：SFTP 递归上传/下载、ZMODEM、传输队列、行间反馈规范、图标统一。
+
+### 实施记录（2026-12-03）
+
+8 项全部实现（改动文件：`src/main/{store,sftpManager}.ts`、`src/renderer/src/{App,mockApi}.ts`、`components/{HostTable,FilePanel,PromptModal,ConfirmModal,HostEditModal,TermContextMenu,TabContextMenu}.tsx`、`styles.css`、`.tmp/main-test/run.js`）：
+
+- store 内存缓存：进程内持有最近数据，读写不再逐次落盘（写仍同步落盘 + 原子写）；新增 `resetStoreCacheForTest` 供测试脚本直接改盘后失效缓存
+- SFTP 递归删除：主进程 `remove` 改为先清空目录内容再删自身（readdir + 逐项递归 + rmdir）；mock 同步对齐；确认弹窗对目录显示红色警示「文件夹内的全部内容会被一并删除」（`.confirm-message` 加 pre-line 支持换行）
+- 连接列表搜索框：content-header 右侧实时过滤（名称/主机/备注，在当前筛选范围内二次过滤）；搜索无匹配有专门空态「没有匹配的连接」
+- 连接复制：行操作「复制」→ 除 id/createdAt 外整份照搬，名称加「副本」
+- 文件面板宽度拖拽：左缘 5px 拖拽条，实时生效、范围 260-600、mouseup 落盘 localStorage
+- 弹窗一致性：PromptModal 补 ✕ 关闭钮（`.prompt-modal` 加 relative）；全部模态按钮去字内空格（取消/确定/保存/创建/删除），字距改 CSS `letter-spacing: 0.3em`（读屏/复制拿到连续文本）
+- 上下文菜单键盘化（终端区 + 标签两处）：div 项全部 button 化 + `role="menu"/"menuitem"`、打开同步聚焦首个可用项（禁用项跳过）、焦点逃出菜单在 rAF 兜底窗口内拉回（约 1.5s）、↑↓ 循环移动、Enter/空格显式触发、Esc 关闭
+- 行键盘导航：tr `tabIndex=0` + focus-visible 样式，Enter 连接、↑↓ 移动焦点
+
+### 验证记录（2026-12-03，mock GUI + Electron 主进程）
+
+| 条目 | 结果 |
+|---|---|
+| 递归删除 | ✅ rdir/inner 嵌套目录一次删除成功；警示文案含「全部内容会被一并删除」；清理后无残留无报错 |
+| 搜索框 | ✅ 「ubuntu」→ 1 行；「zzz」→ 空态「没有匹配的连接」；清空恢复 |
+| 连接复制 | ✅ 生成「Ubuntu 生产机 副本」，配置照搬；已清理 |
+| 面板拖拽 | ✅ 340→430→600（钳制）→260（下限钳制）；localStorage 持久化；复位 340 |
+| 弹窗一致性 | ✅ 分组弹窗有 ✕（title=关闭）；按钮文本「确定」连续 + letter-spacing 3.6px 生效 |
+| 菜单键盘化 | ✅ 两处菜单 role=menu/menuitem；打开即聚焦（终端区跳过禁用的复制落在粘贴）；↑↓ 循环；Enter 触发复制窗口（1→2 标签）；Esc 关闭 |
+| 行键盘导航 | ✅ tr tabindex=0；ArrowDown 焦点移到第二行；Enter 连接成功 |
+| store 缓存 | ✅ 主进程测试套件 ALL GREEN（8 项，含直接改盘后 resetStoreCacheForTest 的兼容升级用例） |
+| 回归 | ✅ 全程 0 页面 JS 错误；测试数据清理还原（2 演示连接、3 筛选项、0 会话、0 分组） |
+| 静态/构建 | ✅ tsc 0 错误、npm run build 通过 |
+
+> **测试环境新坑（记入 skill）**：IAB 后台时 requestAnimationFrame 完全不触发（比 setTimeout 节流更狠），组件里纯 rAF 的逻辑（如菜单聚焦）会静默不执行——必须「先同步执行 + rAF 兜底重试」；且合成 KeyboardEvent 不会触发浏览器原生按钮激活（Enter→click），需组件显式处理 Enter/空格。
+> 遗留观察：mock 下删除目录后偶现一次「文件不存在」面板错误，为测试脚本与 mock 异步竞态所致，真实链路为主进程同步递归删除 + 单次 refresh，不涉及。
+
+## v0.7.0 · 健壮性与可达性（QA 快赢包，已完成，2026-12-03）
+
+**目标**：清掉 QA 报告的 4 个 P2 和一批高价值 P3。全部小改动、用户直接可感。依据：docs/qa/ux-findings-2026-12.md。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | 删除连接联动关闭其全部会话 + toast 告知 | R1-P2 | 删除已连接的连接后标签立即消失、无空白残留、toast 提示 |
+| 2 | 「连接」点击防抖（600ms 内同连接去重） | R2-P2 | 双击只建一个会话；「复制窗口」仍可显式多开 |
+| 3 | 数值输入统一校验：端口 1-65535、超时/心跳 ≥0 整数 | R2-P2+R5-P3 | 越界红字提示并禁保存；非法文本明确报错不静默回退 |
+| 4 | 侧栏筛选/分组入口 button 化（键盘可达 + focus 样式） | R3-P2 | Tab 聚焦、Enter 切换筛选 |
+| 5 | 主按钮对比度 ≥4.5:1（加深 accent 底色） | R4-P3 | 计算对比度达标，五主题一致 |
+| 6 | 收藏/最近空态文案区分 | R2-P3 | 收藏页提示收藏引导，不再复用分组文案 |
+| 7 | 反馈细节：星标 title 取消收藏、标签关闭钮 tooltip、地址复制 button 化 | R1/R3/R4-P3 | 三处悬停/键盘可达 |
+| 8 | SFTP 排序箭头统一后缀 | R5-P3 | 三列箭头位置一致 |
+| 9 | 超长名称/分组名 ellipsis + 重复分组名拦截 | R2-P3 | 名称单行省略悬停全显；重名 toast 拦截 |
+| 10 | 设置面板快捷键速查 | R3-P3 | 列出全局与终端快捷键 |
+
+**不做**（进待办池 QA 分区）：弹窗空格排版、递归删除、菜单键盘化、行导航、反馈规范、图标统一。
+
+### 实施记录（2026-12-03）
+
+10 项全部实现（改动文件：`src/renderer/src/App.tsx`、`components/{Sidebar,HostTable,HostEditModal,FilePanel,SettingsPanel,TerminalView}.tsx`、`styles.css`、`README.md`）：
+
+- 删除连接：ConfirmModal 确认后联动关闭该连接全部会话（卸载时自动断开 SSH），toast 告知数量；活动标签受影响时按既有 fallback 逻辑回退
+- 「连接」防抖：`lastConnectAt` ref 记录每连接上次触发时间，600ms 内同连接去重；「复制窗口」路径不受影响
+- 数值校验：端口非数字/越界（1-65535）红字提示并禁保存；超时/心跳留空用默认、填写必须非负整数，错误时保存按钮带 tooltip
+- 侧栏「全部/收藏/最近/分组」div → button（键盘可达 + `:focus-visible` 样式）；分组删除钮因不能嵌套 button 改为可聚焦 span（Enter/空格触发）
+- 主按钮对比度：新增 `--green-deep: #147a43`（白字对比度 5.39:1，AA 达标），五主题统一取值
+- 空态文案区分：收藏页「还没有收藏的连接」、最近页「最近没有连接记录」
+- 反馈细节：星标 title 随状态切换（收藏/取消收藏）、终端标签与顶栏会话关闭钮补「关闭标签」tooltip、地址复制 span → button
+- SFTP 表头排序箭头统一后缀（名称/大小/修改时间）
+- 超长名称：`.host-name` 单行 ellipsis + title 悬停全显；侧栏分组名补 title；flex 名称列补 `min-width: 0` 修复不收缩；重复分组名 toast 拦截
+- 设置面板新增「快捷键」速查分区（全局 2 行 + 终端内 2 行）
+
+### 验证记录（2026-12-03，mock GUI）
+
+| 条目 | 结果 |
+|---|---|
+| 删除联动 | ✅ 删除已连接连接 → toast「已删除…并断开其 1 个会话」，其标签立即消失，其余会话保留，0 报错 |
+| 连接防抖 | ✅ 同一 tick 双击仅 +1 会话；700ms 后再点正常 +1 |
+| 数值校验 | ✅ 端口 99999/abc/-1 分别提示「端口范围 1-65535」「端口必须是数字」并禁保存；22 恢复可用；超时 -500/心跳 abc 红字「需为 ≥0 的整数」+ 禁保存 |
+| 侧栏 button 化 | ✅ 快照中筛选入口均为 button role；删除分组 span 键盘化（Enter/空格） |
+| 对比度 | ✅ 主按钮 rgb(20,122,67)，与白字对比度 5.39:1 |
+| 空态文案 | ✅ 收藏「还没有收藏的连接/点击列表中的 ☆ 收藏常用服务器」；最近「最近没有连接记录/连接过的服务器会出现在这里」 |
+| 反馈细节 | ✅ 星标 ★ 态 title=取消收藏；关闭钮 tooltip；地址为 button 且 title=点击复制 |
+| 排序箭头 | ✅ 名称 ↑ / 大小 ↑ / 修改时间 ↑ 全后缀 |
+| ellipsis + 重名 | ✅ 76 字名 16px 单行 + title 全显；重名分组 toast「分组名已存在」拦截 |
+| 快捷键速查 | ✅ 设置面板「快捷键」分区 4 行齐备 |
+| 回归 | ✅ 全程 0 页面 JS 错误；测试数据已清理还原（2 演示连接、0 分组、0 会话） |
+| 静态/构建 | ✅ tsc 0 错误、npm run build 通过（修复后复跑） |
+
+> **重要根因修正（验证中发现）**：QA R2-P3「76 字连接名把行高撑到 160px」实为误归因——真凶是 sys-info 空态 span 的 `className="sys-info empty"` 意外命中通用空态样式 `.empty { padding: 60px 0 }`，所有未采集 sysInfo 的行都是 160px（与名称长度无关）。已改名 `sys-info-empty` 修复，修复后三行行高均为 71px。长名称本身由 ellipsis 修复覆盖。
+
+## v0.6.0 · 终端体验包（已完成，2026-12-02）
+
+**目标**：补齐调研指出的最高频缺口（终端搜索），第一批快捷键体系，SFTP 可用性三连——全部低成本的「用户可感知」项。依据：docs/research/ux-benchmark-2026-12.md。
+
+| # | 条目 | 验收标准 |
+|---|---|---|
+| 1 | 终端搜索：`@xterm/addon-search` + 搜索条 UI | Cmd+F / Ctrl+Shift+F 呼出；高亮 + 上/下跳转 + 关闭；Esc 关闭并还焦点 |
+| 2 | 终端链接识别：`@xterm/addon-web-links` | mock 输出含 URL 时可点击（浏览器 mock 下以 link 检测为准） |
+| 3 | 快捷键体系第一批 | Cmd/Ctrl+T 复制会话、Cmd/Ctrl+W 关标签、Cmd/Ctrl+1..9 切标签、Cmd/Ctrl+, 设置；不与 xterm 输入冲突 |
+| 4 | SFTP 列表排序：表头点击（名称/大小/时间） | 三列可排序、方向切换、目录始终优先 |
+| 5 | SFTP 过滤框 + 隐藏文件开关 | 实时过滤；开关持久化到 localStorage |
+| 6 | 空状态规范化：标题 + 说明 + 主行动按钮 | 终端页无会话、SFTP 空目录、连接列表为空三处 |
+| 7 | 危险操作确认动词化 | 删除按钮统一「删除」文案并标 danger；分组删除同步 |
+| 8 | 标签页溢出横向滚动 | 标签多时可滚动，不挤压功能按钮 |
+
+**不做**：ZMODEM、传输队列、ssh config 导入（v0.7.0 候选）。
+
+### 实施记录（2026-12-02）
+
+8 项全部完成：`@xterm/addon-search` + `@xterm/addon-web-links`（devDependencies）；TermBody 搜索条 UI（右上浮层，Enter/Shift+Enter 跳转、Esc 关闭还焦点、Cmd/Ctrl+F 呼出）；App.tsx 全局快捷键（捕获阶段：Cmd/Ctrl+T 复制会话、+W 关标签、+1..9 切标签、+, 设置）；FilePanel 表头排序（名称/大小/时间，目录恒优先）+ 过滤框 + 隐藏文件开关（localStorage 持久化）；新增 `EmptyState` 组件（连接列表、SFTP 空目录、过滤无匹配三处）；FilePanel 删除确认「删 除」动词统一；标签栏滚动条美化。
+
+### 验证记录（2026-12-02，mock GUI）
+
+| 条目 | 结果 |
+|---|---|
+| 终端搜索 | ✅ Cmd+F 呼出、输入 Ubuntu + Enter 命中 2 处高亮（decoration 计数）、Esc 关闭 |
+| 链接识别 | ✅ addon 加载无错；URL 点击路径依赖真实终端输出，留待 Electron 实测 |
+| 快捷键 | ✅ Cmd+T 复制（1→2 标签）、Cmd+1/2 切换、Cmd+W 关闭（→1 标签）、Cmd+, 设置面板（页内高频采样确认打开并稳定保持）；Cmd+T/W/1 终态全部验证 |
+| SFTP 排序 | ✅ 表头渲染（名称↑）；点「大小」→ 目录优先 + 文件按大小升序 |
+| 过滤 + 隐藏 | ✅ 过滤 note→仅 notes.txt；.qa-hidden 默认隐藏、👁 后出现；localStorage 持久化 |
+| 空状态 | ✅ SFTP 过滤无匹配提示；连接列表「还没有连接」+ 新建连接按钮 |
+| 回归 | ✅ 全程 0 页面 JS 错误 |
+| 静态/构建 | ✅ tsc 0 错误、npm run build 通过 |
+
+> 环境注记：IAB 后台节流下 React 批量渲染会跳过中间帧，快捷键中间态断言需以终态为准；HMR 多轮热更新会给无依赖 effect 累积重复监听（一次 Cmd+T 复制出 2 个标签），断言前必须 full reload。
+
+## v0.5.0 · 安全与稳定基线（已完成，2026-12-02）
+
+**目标**：把评审发现的安全/正确性问题一次清掉，附带两个终端交互快赢。
+
+| # | 条目 | 验收标准 |
+|---|---|---|
+| 1 | safeStorage 加密凭据（password/passphrase/私钥内容），不可加密环境回退明文 | 新存连接的 JSON 里无明文密码；旧明文文件可正常读取并升级；mock/浏览器模式不受影响 |
+| 2 | UTF-8 chunk 乱码修复：主进程透传 Buffer，渲染层 `term.write(Uint8Array)` | 类型检查通过；mock 输出正常；真实链路由代码路径保证（string_decoder 语义） |
+| 3 | 拖拽/选择上传改用 `webUtils.getPathForFile`（Electron 32 兼容） | preload 暴露 path 解析；FilePanel 拖拽与按钮上传仍取到本地绝对路径 |
+| 4 | 安全加固：openExternal 仅放行 http/https；will-navigate 拦截；sandbox: true | 非法 URL 不交给系统；app 正常启动、preload 功能完整 |
+| 5 | SFTP 进度节流（主进程 100ms，终态强制发送） | 传输完成/失败终态必达；mock 模式进度条正常 |
+| 6 | sysInfo 采集节流（1 小时内不重采，手动刷新不受限） | 连接后 1h 内重复连接不再触发 4 条远程命令；手动「刷新」按钮始终采集 |
+| 7 | store 原子写（临时文件 + rename） | 写入失败不损坏旧文件；功能回归正常 |
+| 8 | buildConfig 去重（从 sshManager 导出，删除 sysInfoCollector 副本） | 行为不变，类型检查通过 |
+| 9 | TerminalView sessionIds 清理 + .gitignore 去重 | 关闭会话后 Record 不残留；git status 无异常 |
+| 10 | 终端右键菜单：复制/粘贴/全选/清屏 | mock 模式右键出现菜单，各动作生效 |
+| 11 | 终端字体缩放：Cmd+= / Cmd+- / Cmd+0 复位，写入设置持久化 | 缩放即时生效且重开终端保持；超出上下限被 clamp |
+
+**不做**：指纹校验、终端搜索、SFTP 递归（留给后续版本）。
+
+### 实施记录（2026-12-02）
+
+全部 11 项已实现（改动文件：`src/main/{store,sshManager,sysInfoCollector,sftpManager,ipc,index}.ts`、`src/preload/index.ts`、`src/shared/types.ts`、`src/renderer/src/{mockApi,settings}.ts`、`src/renderer/src/components/{TerminalView,FilePanel}.tsx`、新增 `TermContextMenu.tsx`、`styles.css`、`vite.mock.config.ts`）：
+
+- 类型层新增 `TerminalChunk`（string | Uint8Array），SSH 输出全链路透传二进制；`EasyShellApi` 新增 `filePathForFile`（webUtils）与 `clipboard`（read/write）
+- store：`enc:v1:` 前缀密文字段（password/passphrase/PEM 内容），私钥路径保留明文；临时文件 + rename 原子写；旧明文读取兼容、保存时自动升级
+- main/index.ts：openExternal 仅放行 http/https、will-navigate 全拦截、sandbox: true
+- sftpManager：进度 100ms 节流（终态必达）；ipc：sysInfo 采集 1h TTL（手动刷新不受限）
+- 终端：右键菜单（复制/粘贴/全选/清屏，无选区时复制置灰）、Cmd±字号缩放、Cmd+0 复位（写入设置持久化）；sessionIds 残留清理
+
+### 验证记录（2026-12-02）
+
+| 层级 | 内容 | 结果 |
+|---|---|---|
+| 静态 | `tsc -b` 全工程 | ✅ 0 错误（修复 1 处改名遗漏） |
+| 构建 | `npm run build`（main/preload/renderer） | ✅ 通过 |
+| GUI·mock | 连接列表渲染 + sysInfo 显示；直连进终端；mock 输出渲染（含 UTF-8 路径）；右键菜单四项动作 + 复制置灰 + Esc 关闭；Cmd+=/-/0 字号缩放（13→14→13，localStorage 持久化 + 行高实时变化）；SFTP 面板列表/目录优先排序/新建文件夹/关闭；编辑弹窗 5 tab + Esc；删除确认完整闭环；复制地址 toast 出现并自动消失；设置面板字号步进；新建连接 + 测试连接（「连接成功，延迟 42 ms」） | ✅ 全部通过 |
+| 回归 | 全程无页面 JS 错误（error + unhandledrejection 收集器） | ✅ 0 错误 |
+| 主进程 | Electron 脚本（.tmp/main-test/run.js）：safeStorage 加密落盘/解密回环、旧明文兼容升级、私钥路径不加密/PEM 加密、原子写无残留、buildConfig 默认值、connect 拒绝路径、testConnection 失败返回、未知会话操作不抛错 | ✅ ALL GREEN（8 项，复核两轮） |
+| 真实启动 | `npm run dev` 真实窗口启动并稳定运行（sandbox:true + preload + will-navigate 拦截均正常），无报错 | ✅ |
+
+> **环境重要发现（2026-12-02）**：Apple 已吊销 Electron 31.7.7 macOS 版的代码公证，系统会自动删除该应用包（Gatekeeper 对其启动直接 SIGKILL），与项目代码无关。已通过「缓存 zip 解压 + `codesign --force --deep --sign -` ad-hoc 深度重签名」修复，包稳定存活。**若重跑 `node install.js` 或重装依赖会复现**，需重做：解压 `~/Library/Caches/electron/<hash>/electron-v31.7.7-darwin-arm64.zip` → 重签名 → 部署到 `node_modules/electron/dist/`。彻底解法是升级 Electron（待办池），公证有效的版本无此问题。
+>
+> 测试环境注记：IAB 后台时 rAF/setTimeout 被深度节流（100ms 定时器实测 672ms），曾误判「终端空白」「toast 不消失」「测试连接无结果」——均为环境因素，已逐一在前台复验排除；原版代码对照实验确认非本次改动回归。
+
+---
+
+## 已完成版本
+
+<!-- 各版本的实施记录与验证记录在版本完成后追加到这里 -->

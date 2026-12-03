@@ -1,11 +1,16 @@
 import { Client, ConnectConfig } from 'ssh2'
+import { SocksClient } from 'socks'
+import net from 'net'
+import stream from 'stream'
 import fs from 'fs'
 import crypto from 'crypto'
-import type { SSHConnection, TestResult } from '../shared/types'
+import type { SSHConnection, ProxyConfig, TestResult } from '../shared/types'
 
 interface Session {
   id: string
   connectionId: string
+  /** 连接名快照（日志文件名用；重命名不影响已开会话） */
+  connName: string
   client: Client
   stream: NodeJS.ReadWriteStream | null
 }
@@ -20,19 +25,52 @@ interface PooledConnection {
 const sessions = new Map<string, Session>()
 const pools = new Map<string, PooledConnection>()
 
-// 输出/关闭回调由 ipc 层注入，用来把数据推给渲染进程
-let outputSink: (sessionId: string, data: string) => void = () => {}
+// TOFU 主机指纹存取由 ipc 层注入（store 实现，接口名与 store 导出对齐），sshManager 保持纯连接层
+export interface HostKeyVerifier {
+  getHostFingerprint(host: string, port: number): string | null
+  setHostFingerprint(host: string, port: number, fp: string): void
+}
+
+let hostKeyVerifier: HostKeyVerifier | null = null
+
+export function setHostKeyVerifier(v: HostKeyVerifier | null): void {
+  hostKeyVerifier = v
+}
+
+export interface ConnectOptions {
+  /** 指纹变更确认后重连：直接更新记录的指纹并放行 */
+  ackHostKeyChange?: boolean
+}
+
+// 输出/关闭回调由 ipc 层注入，用来把数据推给渲染进程。
+// 输出透传原始字节：按 chunk 独立 toString 会把跨 chunk 的多字节 UTF-8 字符解成乱码
+let outputSink: (sessionId: string, data: Uint8Array) => void = () => {}
 let closeSink: (sessionId: string) => void = () => {}
 
 export function setSinks(
-  onOutput: (sessionId: string, data: string) => void,
+  onOutput: (sessionId: string, data: Uint8Array) => void,
   onClosed: (sessionId: string) => void
 ): void {
   outputSink = onOutput
   closeSink = onClosed
 }
 
-function buildConfig(conn: SSHConnection): ConnectConfig {
+// 会话日志挂钩（提案 1.2-8）：由 ipc 层注入 sessionLogManager 实现，sshManager 保持纯连接层
+let logAppendSink: (sessionId: string, connName: string, data: Uint8Array) => void = () => {}
+let logCloseSink: (sessionId: string) => void = () => {}
+
+export function setLogSinks(
+  onAppend: (sessionId: string, connName: string, data: Uint8Array) => void,
+  onClose: (sessionId: string) => void
+): void {
+  logAppendSink = onAppend
+  logCloseSink = onClose
+}
+
+export function buildConfig(
+  conn: SSHConnection,
+  sock?: stream.Duplex
+): ConnectConfig {
   const cfg: ConnectConfig = {
     host: conn.host,
     port: conn.port || 22,
@@ -42,6 +80,7 @@ function buildConfig(conn: SSHConnection): ConnectConfig {
       conn.heartbeat && conn.heartbeat > 0 ? conn.heartbeat : 5000,
     keepaliveCountMax: 3
   }
+  if (sock) cfg.sock = sock
   if (conn.authType === 'privateKey' && conn.privateKeyPath) {
     const key = conn.privateKeyPath.trim()
     // 支持直接粘贴私钥内容，也支持填文件路径
@@ -57,9 +96,11 @@ function buildConfig(conn: SSHConnection): ConnectConfig {
   return cfg
 }
 
-function destroyPool(connectionId: string): void {
+// owner 用于校验归属：老 client 的异步 close/error 不能误杀同 id 的新建 pool
+function destroyPool(connectionId: string, owner?: Client): void {
   const pool = pools.get(connectionId)
   if (!pool) return
+  if (owner && pool.client !== owner) return
 
   for (const sessionId of [...pool.sessionIds]) {
     const s = sessions.get(sessionId)
@@ -82,7 +123,127 @@ function destroyPool(connectionId: string): void {
   pools.delete(connectionId)
 }
 
-function acquireClient(conn: SSHConnection): Promise<Client> {
+// HTTP 代理 CONNECT 隧道：向代理发 CONNECT host:port，成功后 socket 即为到目标的数据通道
+function httpProxyChannel(
+  proxy: ProxyConfig,
+  destHost: string,
+  destPort: number
+): Promise<stream.Duplex> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(proxy.port, proxy.host)
+    let settled = false
+    socket.setTimeout((10000), () => {
+      if (!settled) {
+        settled = true
+        socket.destroy()
+        reject(new Error('代理连接超时'))
+      }
+    })
+    socket.once('error', (e) => {
+      if (!settled) {
+        settled = true
+        reject(new Error(`代理连接失败: ${e.message}`))
+      }
+    })
+    socket.once('connect', () => {
+      const auth =
+        proxy.username
+          ? `Proxy-Authorization: Basic ${Buffer.from(`${proxy.username}:${proxy.password || ''}`).toString('base64')}\r\n`
+          : ''
+      socket.write(
+        `CONNECT ${destHost}:${destPort} HTTP/1.1\r\nHost: ${destHost}:${destPort}\r\n${auth}\r\n`
+      )
+    })
+    let head = ''
+    const onData = (chunk: Buffer): void => {
+      head += chunk.toString('latin1')
+      const idx = head.indexOf('\r\n\r\n')
+      if (idx === -1) return
+      socket.removeListener('data', onData)
+      socket.setTimeout(0)
+      const statusLine = head.slice(0, head.indexOf('\r\n'))
+      const code = parseInt(statusLine.split(' ')[1] || '0', 10)
+      if (code >= 200 && code < 300) {
+        settled = true
+        // 若响应头里带了目标机首包数据（少见），先把剩余字节塞回流
+        const rest = head.slice(idx + 4)
+        const leftover = rest.length ? Buffer.from(rest, 'latin1') : null
+        const wrapped: stream.Duplex = new stream.Duplex({
+          read() {}, // push 驱动：socket data 事件喂数据
+          write(chunk, _enc, cb) {
+            socket.write(chunk, cb)
+          }
+        })
+        if (leftover) wrapped.push(leftover)
+        socket.on('data', (d) => wrapped.push(d))
+        socket.once('close', () => wrapped.destroy())
+        wrapped.on('close', () => socket.destroy())
+        wrapped.on('error', () => socket.destroy())
+        socket.on('error', () => wrapped.destroy())
+        resolve(wrapped)
+      } else {
+        settled = true
+        socket.destroy()
+        reject(new Error(`代理连接失败: ${statusLine}`))
+      }
+    }
+    socket.on('data', onData)
+  })
+}
+
+// SOCKS5 / HTTP 代理通道
+async function proxyChannel(
+  proxy: ProxyConfig,
+  destHost: string,
+  destPort: number
+): Promise<stream.Duplex> {
+  if (proxy.type === 'http') {
+    return httpProxyChannel(proxy, destHost, destPort)
+  }
+  const { socket } = await SocksClient.createConnection({
+    proxy: {
+      host: proxy.host,
+      port: proxy.port,
+      type: 5
+    },
+    command: 'connect',
+    destination: { host: destHost, port: destPort },
+    timeout: 10000
+  })
+  return socket
+}
+
+// 经跳板机到目标：先建立跳板 SSH（跳板自身的跳板/代理配置忽略，只支持一级），
+// 再通过跳板的 forwardOut 拿到到目标机的数据通道
+async function jumpForward(
+  jumpConn: SSHConnection,
+  destHost: string,
+  destPort: number,
+  opts?: ConnectOptions
+): Promise<stream.Duplex> {
+  const jumpClient = await acquireClient(jumpConn, undefined, opts)
+  return new Promise((resolve, reject) => {
+    jumpClient.forwardOut(
+      destHost,
+      destPort,
+      destHost,
+      destPort,
+      (err, chan) => {
+        if (err) {
+          reject(new Error(`跳板机转发失败: ${err.message}`))
+        } else {
+          resolve(chan)
+        }
+      }
+    )
+  })
+}
+
+function acquireClient(
+  conn: SSHConnection,
+  jumpConn?: SSHConnection,
+  opts?: ConnectOptions
+): Promise<Client> {
   let pool = pools.get(conn.id)
   if (!pool) {
     const client = new Client()
@@ -92,6 +253,31 @@ function acquireClient(conn: SSHConnection): Promise<Client> {
       readyResolve = resolve
       readyReject = reject
     })
+
+    // TOFU 指纹校验：首连记录、匹配放行、变更拒绝（拒绝的错误会被改写为
+    // HOST_KEY_CHANGED:<oldFp>:<newFp>，渲染层据此弹中间人风险确认）
+    let deniedChange: { oldFp: string; newFp: string } | null = null
+    const attachVerifier = (cfg: ConnectConfig): ConnectConfig => {
+      if (!hostKeyVerifier) return cfg
+      cfg.hostHash = 'sha256'
+      cfg.hostVerifier = ((
+        fp: string,
+        verify: (ok: boolean) => void
+      ): void => {
+        const old = hostKeyVerifier!.getHostFingerprint(conn.host, conn.port || 22)
+        if (!old || old === fp) {
+          if (!old) hostKeyVerifier!.setHostFingerprint(conn.host, conn.port || 22, fp)
+          verify(true)
+        } else if (opts?.ackHostKeyChange) {
+          hostKeyVerifier!.setHostFingerprint(conn.host, conn.port || 22, fp)
+          verify(true)
+        } else {
+          deniedChange = { oldFp: old, newFp: fp }
+          verify(false)
+        }
+      }) as ConnectConfig['hostVerifier']
+      return cfg
+    }
 
     pool = {
       client,
@@ -106,21 +292,43 @@ function acquireClient(conn: SSHConnection): Promise<Client> {
       readyResolve()
     })
     client.once('error', (err) => {
-      readyReject(new Error(err.message || '连接失败'))
-      destroyPool(conn.id)
+      if (deniedChange && err.message.includes('Host denied')) {
+        readyReject(
+          new Error(
+            `HOST_KEY_CHANGED:${deniedChange.oldFp}:${deniedChange.newFp}`
+          )
+        )
+      } else {
+        readyReject(new Error(err.message || '连接失败'))
+      }
+      destroyPool(conn.id, client)
     })
     client.once('close', () => {
-      destroyPool(conn.id)
+      destroyPool(conn.id, client)
     })
 
-    try {
-      client.connect(buildConfig(conn))
-    } catch (e) {
+    // 跳板/代理：先拿到底层通道，再在其上建立 SSH
+    const sockPromise: Promise<stream.Duplex> | null = jumpConn
+      ? jumpForward(jumpConn, conn.host, conn.port || 22, opts)
+      : conn.proxy
+        ? proxyChannel(conn.proxy, conn.host, conn.port || 22)
+        : null
+
+    const start = async (): Promise<void> => {
+      if (sockPromise) {
+        const sock = await sockPromise
+        // 目标连接失败/断开时同步清理底层通道
+        sock.once('close', () => destroyPool(conn.id, client))
+        client.connect(attachVerifier(buildConfig(conn, sock)))
+      } else {
+        client.connect(attachVerifier(buildConfig(conn)))
+      }
+    }
+    start().catch((e) => {
       const err = e instanceof Error ? e : new Error(String(e))
       readyReject(err)
-      pools.delete(conn.id)
-      return Promise.reject(err)
-    }
+      destroyPool(conn.id, client)
+    })
   }
 
   return pool.readyPromise.then(() => pool!.client)
@@ -129,12 +337,14 @@ function acquireClient(conn: SSHConnection): Promise<Client> {
 export function connect(
   conn: SSHConnection,
   cols: number,
-  rows: number
+  rows: number,
+  jumpConn?: SSHConnection,
+  opts?: ConnectOptions
 ): Promise<{ sessionId: string }> {
   return new Promise((resolve, reject) => {
     const sessionId = crypto.randomUUID()
 
-    acquireClient(conn)
+    acquireClient(conn, jumpConn, opts)
       .then((client) => {
         const pool = pools.get(conn.id)
         if (!pool) {
@@ -151,6 +361,7 @@ export function connect(
             const session: Session = {
               id: sessionId,
               connectionId: conn.id,
+              connName: conn.name || conn.host,
               client,
               stream
             }
@@ -158,10 +369,26 @@ export function connect(
             pool.sessionIds.add(sessionId)
 
             stream.on('data', (data: Buffer) => {
-              outputSink(sessionId, data.toString('utf-8'))
+              outputSink(
+                sessionId,
+                new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+              )
+              logAppendSink(
+                sessionId,
+                session.connName,
+                new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+              )
             })
             stream.stderr?.on('data', (data: Buffer) => {
-              outputSink(sessionId, data.toString('utf-8'))
+              outputSink(
+                sessionId,
+                new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+              )
+              logAppendSink(
+                sessionId,
+                session.connName,
+                new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+              )
             })
             stream.on('close', () => {
               finalizeSession(sessionId)
@@ -180,21 +407,38 @@ function finalizeSession(sessionId: string): void {
 
   const pool = pools.get(s.connectionId)
   cleanup(sessionId)
-  pool?.sessionIds.delete(sessionId)
   closeSink(sessionId)
+  logCloseSink(sessionId)
 
-  if (pool && pool.sessionIds.size === 0) {
+  // 只操作归属同一个 client 的 pool：老 session 晚到的 close 不能动新连接的 pool
+  if (pool && pool.client === s.client) {
+    pool.sessionIds.delete(sessionId)
+    if (pool.sessionIds.size === 0) {
+      try {
+        s.client.end()
+      } catch {
+        /* ignore */
+      }
+      pools.delete(s.connectionId)
+    }
+  } else {
     try {
       s.client.end()
     } catch {
       /* ignore */
     }
-    pools.delete(s.connectionId)
   }
 }
 
 export function input(sessionId: string, data: string): void {
   sessions.get(sessionId)?.stream?.write(data)
+}
+
+// 二进制上行（ZMODEM 帧流）：直接写字节，不做编码转换（utf8 会破坏 >0x7f 的帧字节）
+export function inputBinary(sessionId: string, data: Uint8Array): void {
+  sessions
+    .get(sessionId)
+    ?.stream?.write(Buffer.from(data.buffer, data.byteOffset, data.byteLength))
 }
 
 export function resize(sessionId: string, cols: number, rows: number): void {
@@ -244,8 +488,11 @@ export function getClientByConnectionId(connectionId: string): Client | null {
   return null
 }
 
-// 测试连接：建连成功即断开，返回耗时
-export function testConnection(conn: Partial<SSHConnection>): Promise<TestResult> {
+// 测试连接：建连成功即断开，返回耗时（支持跳板/代理，与实际连接同路径）
+export function testConnection(
+  conn: Partial<SSHConnection>,
+  jumpConn?: SSHConnection
+): Promise<TestResult> {
   return new Promise((resolve) => {
     const start = Date.now()
     const client = new Client()
@@ -266,10 +513,22 @@ export function testConnection(conn: Partial<SSHConnection>): Promise<TestResult
     client.once('error', (err) => {
       finish({ ok: false, error: err.message || '连接失败' })
     })
-    try {
-      client.connect(buildConfig(conn as SSHConnection))
-    } catch (e) {
-      finish({ ok: false, error: e instanceof Error ? e.message : String(e) })
+    const full = conn as SSHConnection
+    const sockPromise: Promise<stream.Duplex> | null = jumpConn
+      ? jumpForward(jumpConn, full.host, full.port || 22)
+      : full.proxy
+        ? proxyChannel(full.proxy, full.host, full.port || 22)
+        : null
+    if (sockPromise) {
+      sockPromise
+        .then((sock) => client.connect(buildConfig(full, sock)))
+        .catch((e) => finish({ ok: false, error: e.message || String(e) }))
+    } else {
+      try {
+        client.connect(buildConfig(full))
+      } catch (e) {
+        finish({ ok: false, error: e instanceof Error ? e.message : String(e) })
+      }
     }
   })
 }

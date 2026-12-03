@@ -8,6 +8,7 @@ interface Props {
   onEdit: (c: SSHConnection) => void
   onRemove: (c: SSHConnection) => void
   onToggleFav: (c: SSHConnection) => void
+  onDuplicate?: (c: SSHConnection) => void
   onRefresh?: () => void
   onToast?: (msg: string) => void
 }
@@ -88,7 +89,7 @@ export default function HostTable(props: Props): JSX.Element {
             <th style={{ width: 220 }}>信息</th>
             <th>名称</th>
             <th>地址</th>
-            <th style={{ width: 168 }}>操作</th>
+            <th style={{ width: 200 }}>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -96,11 +97,33 @@ export default function HostTable(props: Props): JSX.Element {
             const l = latency[c.id]
             const saved = l?.ms === undefined ? c.lastLatency : undefined
             return (
-              <tr key={c.id} onDoubleClick={() => props.onConnect(c)}>
+              <tr
+                key={c.id}
+                tabIndex={0}
+                onDoubleClick={() => props.onConnect(c)}
+                onKeyDown={(e) => {
+                  // 行键盘导航：Enter 连接，↑↓ 在行间移动焦点
+                  if (e.key === 'Enter') {
+                    props.onConnect(c)
+                    return
+                  }
+                  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    const trs = [
+                      ...document.querySelectorAll<HTMLTableRowElement>(
+                        'tbody tr'
+                      )
+                    ]
+                    const idx = trs.indexOf(e.currentTarget)
+                    const next = trs[idx + (e.key === 'ArrowDown' ? 1 : -1)]
+                    next?.focus()
+                  }
+                }}
+              >
                 <td>
                   <button
                     className={`star ${c.favorite ? 'on' : ''}`}
-                    title="收藏"
+                    title={c.favorite ? '取消收藏' : '收藏'}
                     onClick={() => props.onToggleFav(c)}
                   >
                     {c.favorite ? '★' : '☆'}
@@ -134,7 +157,7 @@ export default function HostTable(props: Props): JSX.Element {
                       </span>
                     ) : (
                       <span
-                        className="sys-info empty"
+                        className="sys-info sys-info-empty"
                         title={
                           collectError[c.id]
                             ? `采集失败：${collectError[c.id]}`
@@ -155,7 +178,9 @@ export default function HostTable(props: Props): JSX.Element {
                   </div>
                 </td>
                 <td>
-                  <div className="host-name">{c.name || c.host}</div>
+                  <div className="host-name" title={c.name || c.host}>
+                    {c.name || c.host}
+                  </div>
                   {c.remark && (
                     <div style={{ fontSize: 12, color: '#636366' }}>
                       {c.remark}
@@ -163,14 +188,13 @@ export default function HostTable(props: Props): JSX.Element {
                   )}
                 </td>
                 <td>
-                  <span
+                  <button
                     className="host-addr"
                     title="点击复制"
-                    style={{ cursor: 'pointer' }}
                     onClick={() => copyAddr(c)}
                   >
                     {c.host}:{c.port}
-                  </span>
+                  </button>
                 </td>
                 <td>
                   <div className="row-actions">
@@ -180,6 +204,15 @@ export default function HostTable(props: Props): JSX.Element {
                     >
                       连接
                     </button>
+                    {props.onDuplicate && (
+                      <button
+                        className="link"
+                        title="以此连接的配置新建一个副本"
+                        onClick={() => props.onDuplicate?.(c)}
+                      >
+                        复制
+                      </button>
+                    )}
                     <button className="link" onClick={() => props.onEdit(c)}>
                       编辑
                     </button>
