@@ -397,7 +397,7 @@ export default function TerminalView(props: Props): JSX.Element {
             <span
               className={`dot ${s.status === 'connected' ? '' : 'closed'}`}
             />
-            <span>{s.name}</span>
+            <span className="tab-name">{s.name}</span>
             <button
               className="close"
               title="关闭标签"
@@ -804,12 +804,18 @@ function TermBody(props: {
         onStateChange(session.key, 'error')
       })
 
+    // 选中即复制（设置开关，v1.2.0）：选区变化时非空则写入剪贴板
+    const selSub = term.onSelectionChange(() => {
+      if (!getSettings().copyOnSelect) return
+      const sel = term.getSelection()
+      if (sel) api.clipboard.write(sel)
+    })
     const sub = term.onData((data) => {
       if (!sessionIdRef.current) return
       // ZMODEM 会话期间键入不进帧流（会破坏二进制帧）
       if (zmodemRef.current?.active) return
+      // 键入写入本会话；分屏广播时同步写其余窗格会话
       api.ssh.input(sessionIdRef.current, data)
-      // 分屏广播：同样输入写到另一个窗格的会话
       for (const peer of broadcastPeersRef.current) api.ssh.input(peer, data)
       trackInputLine(data)
     })
@@ -905,6 +911,7 @@ function TermBody(props: {
       disposed = true
       observer.disconnect()
       sub.dispose()
+      selSub.dispose()
       el.removeEventListener('contextmenu', onContextMenu)
       offOutput?.()
       offClosed?.()

@@ -1253,6 +1253,14 @@ button.host-addr:hover {
   color: var(--text-dim);
   cursor: pointer;
   white-space: nowrap;
+  /* 标签不收缩：多标签触发容器横向滚动而非相互挤压（v1.2.0） */
+  flex: none;
+  max-width: 220px;
+}
+
+.term-tab .tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .term-tab:hover {

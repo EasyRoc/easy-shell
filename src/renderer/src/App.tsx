@@ -215,7 +215,10 @@ export default function App(): JSX.Element {
   const handleDuplicateSession = (key: string): string | null => {
     const src = sessions.find((s) => s.key === key)
     if (!src) return null
-    const newKey = `${src.connectionId}-${Date.now()}`
+    // 随机后缀防撞：宫格分屏同毫秒内连开多个会话，Date.now() 会重复
+    const newKey = `${src.connectionId}-${Date.now().toString(36)}-${Math.random()
+      .toString(36)
+      .slice(2, 7)}`
     const session: TermSession = {
       key: newKey,
       connectionId: src.connectionId,

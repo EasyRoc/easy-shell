@@ -49,7 +49,8 @@ export default function SettingsPanel({ onClose }: Props): JSX.Element {
       'scrollback',
       'sftpFollowTerminal',
       'sessionLog',
-      'transferSpeedKB'
+      'transferSpeedKB',
+      'copyOnSelect'
     ]
     return new Set(keys.filter((k) => settings[k] !== DEFAULT_SETTINGS[k]))
   }, [settings])
@@ -169,6 +170,20 @@ export default function SettingsPanel({ onClose }: Props): JSX.Element {
             </button>
           </div>
           <div className="settings-hint">开启后终端输出按「连接名-日期」写入本地日志目录</div>
+          <div className="settings-row">
+            <span>
+              选中即复制{modifiedBadge('copyOnSelect')}
+            </span>
+            <button
+              type="button"
+              className={`settings-toggle ${settings.copyOnSelect ? 'on' : ''}`}
+              aria-pressed={settings.copyOnSelect}
+              onClick={() => setSettings({ copyOnSelect: !settings.copyOnSelect })}
+            >
+              <i />
+            </button>
+          </div>
+          <div className="settings-hint">开启后终端选中文本自动复制到剪贴板</div>
         </>
       )}
 

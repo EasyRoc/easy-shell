@@ -11,6 +11,8 @@ export interface AppSettings {
   sessionLog: boolean
   /** SFTP 传输限速 KB/s（0 = 不限速） */
   transferSpeedKB: number
+  /** 选中即复制：终端选中文本自动写入剪贴板 */
+  copyOnSelect: boolean
 }
 
 export const FONT_SIZE_MIN = 10
@@ -25,7 +27,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scrollback: 1000,
   sftpFollowTerminal: false,
   sessionLog: false,
-  transferSpeedKB: 0
+  transferSpeedKB: 0,
+  copyOnSelect: false
 }
 
 function load(): AppSettings {
@@ -38,7 +41,8 @@ function load(): AppSettings {
         scrollback: clampScrollback(parsed.scrollback ?? DEFAULT_SETTINGS.scrollback),
         sftpFollowTerminal: parsed.sftpFollowTerminal ?? DEFAULT_SETTINGS.sftpFollowTerminal,
         sessionLog: parsed.sessionLog ?? DEFAULT_SETTINGS.sessionLog,
-        transferSpeedKB: parsed.transferSpeedKB ?? DEFAULT_SETTINGS.transferSpeedKB
+        transferSpeedKB: parsed.transferSpeedKB ?? DEFAULT_SETTINGS.transferSpeedKB,
+        copyOnSelect: parsed.copyOnSelect ?? DEFAULT_SETTINGS.copyOnSelect
       }
     }
     return { ...DEFAULT_SETTINGS }
@@ -72,14 +76,16 @@ export function setSettings(patch: Partial<AppSettings>): void {
         : current.sftpFollowTerminal,
     sessionLog: patch.sessionLog !== undefined ? patch.sessionLog : current.sessionLog,
     transferSpeedKB:
-      patch.transferSpeedKB !== undefined ? patch.transferSpeedKB : current.transferSpeedKB
+      patch.transferSpeedKB !== undefined ? patch.transferSpeedKB : current.transferSpeedKB,
+    copyOnSelect: patch.copyOnSelect !== undefined ? patch.copyOnSelect : current.copyOnSelect
   }
   if (
     next.fontSize === current.fontSize &&
     next.scrollback === current.scrollback &&
     next.sftpFollowTerminal === current.sftpFollowTerminal &&
     next.sessionLog === current.sessionLog &&
-    next.transferSpeedKB === current.transferSpeedKB
+    next.transferSpeedKB === current.transferSpeedKB &&
+    next.copyOnSelect === current.copyOnSelect
   )
     return
   current = next
