@@ -100,6 +100,8 @@ interface Props {
   onDuplicateKey?: (key: string) => string | null
   onCloseOthers?: (key: string) => void
   onCloseAll?: () => void
+  /** 标签拖拽重排（v1.3.0）：draggedKey 移到 targetKey 位置 */
+  onReorderSessions?: (draggedKey: string, targetKey: string) => void
 }
 
 export default function TerminalView(props: Props): JSX.Element {
@@ -146,6 +148,9 @@ export default function TerminalView(props: Props): JSX.Element {
   const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(
     null
   )
+  // 标签拖拽（v1.3.0）：拖动中的标签 key + 悬停目标
+  const [dragTab, setDragTab] = useState<string | null>(null)
+  const [dragOverTab, setDragOverTab] = useState<string | null>(null)
   // 命令片段：工具条下拉 / 待确认片段 / 管理弹窗
   const snippets = useSnippets()
   const [snippetMenu, setSnippetMenu] = useState<{ x: number; y: number } | null>(null)
@@ -387,7 +392,29 @@ export default function TerminalView(props: Props): JSX.Element {
         {props.sessions.map((s) => (
           <div
             key={s.key}
-            className={`term-tab ${props.activeKey === s.key ? 'active' : ''}`}
+            className={`term-tab ${props.activeKey === s.key ? 'active' : ''} ${dragTab === s.key ? 'dragging' : ''} ${dragOverTab === s.key && dragTab && dragTab !== s.key ? 'drag-over' : ''}`}
+            draggable
+            onDragStart={(e) => {
+              setDragTab(s.key)
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('text/plain', s.key)
+            }}
+            onDragOver={(e) => {
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+              if (dragOverTab !== s.key) setDragOverTab(s.key)
+            }}
+            onDragLeave={() => setDragOverTab((k) => (k === s.key ? null : k))}
+            onDrop={(e) => {
+              e.preventDefault()
+              if (dragTab && dragTab !== s.key) props.onReorderSessions?.(dragTab, s.key)
+              setDragTab(null)
+              setDragOverTab(null)
+            }}
+            onDragEnd={() => {
+              setDragTab(null)
+              setDragOverTab(null)
+            }}
             onClick={() => handleTabSwitch(s.key)}
             onContextMenu={(e) => {
               e.preventDefault()
@@ -725,7 +752,12 @@ function TermBody(props: {
     const fit = new FitAddon()
     term.loadAddon(fit)
     // 链接可点击（http/https 经主进程 setWindowOpenHandler 交给系统浏览器）
-    term.loadAddon(new WebLinksAddon())
+    // 链接：Cmd/Ctrl+点击在系统浏览器打开（v1.3.0）；普通点击不误触
+    term.loadAddon(
+      new WebLinksAddon((event: MouseEvent, uri: string) => {
+        if (event.metaKey || event.ctrlKey) window.open(uri, '_blank')
+      })
+    )
     const search = new SearchAddon()
     term.loadAddon(search)
     searchRef.current = search

@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow, dialog, app } from 'electron'
+import { ipcMain, BrowserWindow, dialog, app, shell } from 'electron'
 import * as store from './store'
 import * as ssh from './sshManager'
 import * as sftp from './sftpManager'
@@ -6,6 +6,7 @@ import * as sysInfo from './sysInfoCollector'
 import * as sshConfig from './sshConfigImporter'
 import * as sessionLog from './sessionLogManager'
 import { registerZmodemIpc } from './zmodemManager'
+import * as fs from 'fs'
 import type { SSHConnection } from '../shared/types'
 
 export function registerIpc(getWindow: () => BrowserWindow | null): void {
@@ -17,6 +18,12 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   })
   ssh.setLogSinks(sessionLog.append, sessionLog.close)
   ipcMain.on('sessionLog:setEnabled', (_e, v: boolean) => sessionLog.setEnabled(!!v))
+  ipcMain.handle('sessionLog:openDir', async () => {
+    const dir = app.getPath('userData') + '/session-logs'
+    // 目录可能还不存在（未写过日志）：建好再打开
+    fs.mkdirSync(dir, { recursive: true })
+    await shell.openPath(dir)
+  })
   // SSH 输出/关闭事件推给渲染进程
   ssh.setSinks(
     (sessionId, data) => {

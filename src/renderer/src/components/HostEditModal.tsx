@@ -15,7 +15,7 @@ interface Props {
   onSave: (data: Omit<SSHConnection, 'id' | 'createdAt'>, id?: string) => void
 }
 
-type TabKey = 'basic' | 'advanced' | 'jump' | 'proxy'
+type TabKey = 'basic' | 'advanced' | 'jump' | 'proxy' | 'init'
 
 export default function HostEditModal(props: Props): JSX.Element {
   const c = props.connection
@@ -38,6 +38,9 @@ export default function HostEditModal(props: Props): JSX.Element {
     c?.jumpHostId ?? null
   )
   const [proxy, setProxy] = useState(c?.proxy ?? null)
+  // 初始化脚本（spec 2026-07-18）：连接成功后逐行自动执行
+  const [initEnabled, setInitEnabled] = useState(c?.initScript?.enabled ?? false)
+  const [initContent, setInitContent] = useState(c?.initScript?.content ?? '')
   const [testing, setTesting] = useState(false)
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(
     null
@@ -69,7 +72,12 @@ export default function HostEditModal(props: Props): JSX.Element {
     lastConnectedAt: c?.lastConnectedAt,
     // 跳板/代理互斥，二选一写入
     jumpHostId: proxy ? null : jumpHostId,
-    proxy: jumpHostId ? null : proxy
+    proxy: jumpHostId ? null : proxy,
+    // 初始化脚本：内容为空视为未配置
+    initScript:
+      initEnabled && initContent.trim()
+        ? { enabled: true, content: initContent }
+        : null
   })
 
   // 跳板下拉候选：除当前连接外全部已保存连接（避免自跳）
@@ -120,7 +128,8 @@ export default function HostEditModal(props: Props): JSX.Element {
     { key: 'basic', label: '基本信息' },
     { key: 'advanced', label: '连接设置' },
     { key: 'jump', label: '跳板机' },
-    { key: 'proxy', label: '代理设置' }
+    { key: 'proxy', label: '代理设置' },
+    { key: 'init', label: '初始化' }
   ]
 
   return (
@@ -143,9 +152,6 @@ export default function HostEditModal(props: Props): JSX.Element {
                 {t.label}
               </button>
             ))}
-            <button className="modal-tab disabled" title="后续版本支持">
-              初始化
-            </button>
           </div>
           <div className="modal-form">
             {tab === 'basic' && (
@@ -454,6 +460,35 @@ export default function HostEditModal(props: Props): JSX.Element {
                       已同时启用跳板机，保存时将以代理为准
                     </span>
                   )}
+                </section>
+              </div>
+            )}
+            {tab === 'init' && (
+              <div className="form-stack">
+                <section className="form-section">
+                  <h3 className="form-section-title">初始化脚本</h3>
+                  <label className="form-field form-field-inline">
+                    <input
+                      type="checkbox"
+                      checked={initEnabled}
+                      onChange={(e) => setInitEnabled(e.target.checked)}
+                    />
+                    <span className="form-field-label">连接成功后自动执行</span>
+                  </label>
+                  <label className="form-field">
+                    <span className="form-field-label">命令（每行一条）</span>
+                    <textarea
+                      className="init-script-input mono"
+                      rows={8}
+                      placeholder={'每行一条命令，例如：\ncd /opt/app\nsource venv/bin/activate'}
+                      value={initContent}
+                      disabled={!initEnabled}
+                      onChange={(e) => setInitContent(e.target.value)}
+                    />
+                  </label>
+                  <span className="form-field-hint">
+                    连接成功后自动逐行输入执行；仅模拟输入，不校验执行结果
+                  </span>
                 </section>
               </div>
             )}

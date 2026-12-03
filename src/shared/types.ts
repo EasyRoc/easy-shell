@@ -31,6 +31,11 @@ export interface SSHConnection {
   jumpHostId?: string | null
   /** 代理设置（与跳板机互斥） */
   proxy?: ProxyConfig | null
+  /** 连接初始化脚本：shell 就绪后逐行自动执行（仅模拟输入，不校验结果） */
+  initScript?: {
+    enabled: boolean
+    content: string // 多行文本，每行一条命令
+  } | null
   sysInfo?: {
     os: string        // 如 'Ubuntu 22.04'
     cpuCores: number  // 如 8
@@ -117,6 +122,8 @@ export interface EasyShellApi {
   sessionLog: {
     /** 会话日志落盘开关（设置变更时同步主进程，对已开会话即时生效） */
     setEnabled(v: boolean): void
+    /** 在系统文件管理器中打开日志目录 */
+    openDir(): void
   }
   connections: {
     list(): Promise<SSHConnection[]>

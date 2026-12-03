@@ -393,6 +393,21 @@ export function connect(
             stream.on('close', () => {
               finalizeSession(sessionId)
             })
+            // 初始化脚本：等提示符就绪后逐行发送（spec 2026-07-18；仅模拟输入不校验结果）
+            const init = conn.initScript
+            if (init?.enabled && init.content.trim()) {
+              const lines = init.content
+                .replace(/\r\n/g, '\n')
+                .split('\n')
+                .map((l) => l.trim())
+                .filter((l) => l !== '')
+              setTimeout(() => {
+                // 发送前会话可能已断开/换流：校验归属，避免写进新会话的流
+                const cur = sessions.get(sessionId)
+                if (!cur || cur.stream !== stream) return
+                for (const line of lines) stream.write(line + '\n')
+              }, 500)
+            }
             resolve({ sessionId })
           }
         )

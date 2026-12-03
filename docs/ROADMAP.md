@@ -38,6 +38,7 @@
 - [x] **store 内存缓存**（提案 1.6-1，v0.8.0；原子写已在 v0.5.0 完成）
 - [ ] **README 打包目标与 ia32 取舍**（需用户决策）
 - [ ] **electron-updater 自动更新**（需用户决策分发渠道）
+- [ ] **Apple Developer 证书与公证**（$99/年，需用户决策：配置 CSC_LINK + notarize 后分发双击即装；当前 afterPack ad-hoc 深重签为无证书缓解方案）
 - [x] **分屏广播输入**（提案 1.2-6）→ v1.1.0 完成
 - [x] **超过 2 窗格分屏**（提案 1.2-10）→ v1.2.0 完成（四宫格）
 - [x] **会话日志落盘**（提案 1.2-8）→ v1.2.0 完成
@@ -82,6 +83,35 @@
   - #5 图标：设置步进钮 `−/+`；命令面板 `+`；全库 grep 无 `＋/➕/✕` 残留
   - #6 时序：连接后立即开面板 → `fp-path-input` 值为 `/`（realpath 就绪后跟随结果），不再被 open 首刷覆盖回 `.`
 - **回归**：命令面板 Esc 关闭、设置面板开关与跟随 toggle 均正常；#2/#1 此前轮次已全验（搜索过滤/已修改徽标/恢复默认；连接过滤/Enter 执行）
+
+## v1.3.0 · 自动化收尾与打包修复（已完成，2026-12-03）
+
+**目标**：落地初始化脚本 spec（最后一份待实现的设计文档），修复打包安装问题（子代理诊断结论落地），补齐 v1.2 的易用性尾巴。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | 连接初始化脚本 | spec init-script-design | SSHConnection.initScript（启用开关+多行命令）；编辑弹窗「初始化」tab；连接成功后逐行自动执行（终端可见）；空/未启用行为不变；真实链路可验 |
+| 2 | 打包安装问题修复 | 用户反馈 | 按子代理诊断结论修复 electron-builder 配置/签名链路，产物本地可安装（codesign/spctl/hdiutil 验证） |
+| 3 | 会话日志查看入口 | v1.2 补全 | 设置面板会话日志行加「打开日志目录」按钮（shell.openPath） |
+| 4 | 标签拖拽排序 | 提案 1.2-9 后半 | 标签可拖拽重排（HTML5 DnD），拖拽中视觉反馈，落点持久顺序 |
+| 5 | 终端链接点击打开 | 调研伴随项 | WebLinksAddon 链接支持 Cmd/Ctrl+点击在系统浏览器打开，普通点击不误触 |
+
+**不做**：electron-updater（需用户决策分发渠道）、ia32（需用户决策）、全局初始化脚本（spec 明确不做）。
+
+### 实施记录（2026-12-03）
+
+- **#1 初始化脚本**（spec 2026-07-18 全量落地）：`SSHConnection.initScript`（enabled+content）；编辑弹窗「初始化」tab（启用开关 + 等宽 textarea，未启用时禁用）；主进程 shell 建立后延迟 500ms 逐行发送（`\r\n` 归一化、过滤空行，发送前校验会话归属防写进新流）
+- **#2 打包修复**（子代理诊断结论落地）：① 根因一 = electron-builder 默认 GitHub 源下载 600s 超时打不出包——`.npmrc` 固化 npmmirror 镜像（registry + electron_mirror）根治；② 根因二 = 产物 ad-hoc 签名被 Gatekeeper 判「已损坏」（Electron 官方 45.6.0 mac zip 本身 ad-hoc，复制即完整性损坏形态）——新增 `scripts/afterPack.js` 条件性 `codesign --force --deep --sign -` 深重签（检测到 Developer ID 证书或 CSC_* 环境变量时跳过，不覆盖有效签名），把「已损坏无路可走」降级为「无法验证开发者」（系统设置→仍要打开，或 `xattr -cr` 放行）
+- **#3 会话日志查看入口**：设置面板日志行加「打开日志目录」按钮（`sessionLog:openDir` → `shell.openPath`，目录不存在先建）
+- **#4 标签拖拽排序**：term-tab HTML5 DnD（dragstart/dragover/drop），拖动半透明 + 落点左侧绿线视觉反馈；App `onReorderSessions` 数组重排
+- **#5 终端链接点击**：WebLinksAddon 传 handler，Cmd/Ctrl+点击 `window.open`，普通点击不误触
+
+### 验证记录（2026-12-03）
+
+- **真实链路**：`run-initscript.js` **4/4**（启用逐行发送+\r\n 归一化、未启用不发、空脚本不发、无字段行为不变；测试服新增 shellInputs 记录钩子，修复 const 复赋值 bug）
+- **打包**：`npm run dist:mac` 成功产出 1.3.0 双架构 dmg（121MB/128MB）+ blockmap；afterPack 日志确认深重签执行；codesign `Signature=adhoc` + spctl 普通 `rejected`（对比修复前的「已损坏」不可放行形态）
+- **GUI（mock）**：初始化 tab 开关/禁用态/保存持久化/编辑回填 ✓；标签拖拽 active 高亮随重排从 idx2→idx1 ✓；无页面 JS 报错
+- **遗留认知修正**：v1.0.0 记录「45.6.0 公证有效免签名直接启动」仅对 dev 本机成立；官方 mac zip 本身 ad-hoc，分发安装必须有 Developer ID 签名+公证（见待办池决策项）
 
 ## v1.2.0 · 效率与自动化（已完成，2026-12-03）
 
@@ -145,7 +175,7 @@
 - **#4 指纹校验 TOFU**（`sshManager` + `store` + `TerminalView`）：`hostHash: 'sha256'` + `hostVerifier` 异步校验，首连记录/匹配放行/变更拒绝；拒绝错误改写为 `HOST_KEY_CHANGED:<old>:<new>`，渲染层弹危险确认（新旧指纹 mono 对比 + 中间人提示），确认后带 `ackHostKeyChange` 重连并更新记录；跳板机自身同样受校验
 - **#5 SFTP 终端联动**（`TerminalView` + `FilePanel` + `settings`）：`sftp.realpath` API（`'.'` → 家目录绝对路径）作 cwd 基准；终端输入行跟踪解析 cd（绝对/相对/`~`/`..` 归一化，`-`/变量跳过）+ OSC 7 监听；目标目录 list 验证成功才跟随；设置「跟随终端 cd」开关（默认关）；开面板即同步当前 cwd
 - **#6 ZMODEM 批量目录**（`zmodemManager.ts`）：首文件保存框目录记入 15s 批窗口，窗口内 offer 自动落同目录（重名自动加 `(n)` 序号），窗口过期重弹；IPC 层薄壳化（`reuseBatchDir`/`rememberBatch`/`openSink`/`writeSink`/`finishSink`/`dropSink` 可测导出）
-- **#7 Electron 31.7.7 → 45.6.0**：npmmirror 镜像下载二进制（GitHub CDN 过慢）；45.6.0 公证有效，重装依赖后**免签名直接启动**（`--version` + `electron-vite dev` 冒烟进程稳定）；File.path→webUtils（v0.8.0 已迁移）无需改动；electron-vite 2.3 / electron-builder 26 兼容
+- **#7 Electron 31.7.7 → 45.6.0**：npmmirror 镜像下载二进制（GitHub CDN 过慢）；45.6.0 免签名可直接启动 **dev 模式**（`--version` + `electron-vite dev` 冒烟稳定）；注：分发安装仍需有效签名，官方 mac zip 本身 ad-hoc（v1.3.0 修正）；File.path→webUtils（v0.8.0 已迁移）无需改动；electron-vite 2.3 / electron-builder 26 兼容
 - **连接池归属修复**：`destroyPool`/`finalizeSession` 增加 client 归属校验，断开重连时老 client 的异步 close 不再误杀同 id 新建 pool（指纹验收时发现的老 race）
 
 **验收汇总**：真实链路 run-test 13 + run-jump 5 + run-zmodem 2 + run-zmodem-batch 4 + run-hostkey 5 = **29/29 全绿**；tsc 全绿；GUI（mock 浏览器）：导入弹窗/指纹确认弹窗/目录跟随/开关行为全验；Electron 45 dev 冒烟稳定。回归测试脚本均在 `.tmp/sftp-server/`（run-*.js）。

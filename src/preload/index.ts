@@ -20,7 +20,8 @@ const api: EasyShellApi = {
     write: (text: string) => clipboard.writeText(text)
   },
   sessionLog: {
-    setEnabled: (v: boolean) => ipcRenderer.send('sessionLog:setEnabled', v)
+    setEnabled: (v: boolean) => ipcRenderer.send('sessionLog:setEnabled', v),
+    openDir: () => ipcRenderer.invoke('sessionLog:openDir')
   },
   connections: {
     list: () => ipcRenderer.invoke('connections:list'),

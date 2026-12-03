@@ -12,6 +12,7 @@ import {
   subscribeSettings
 } from '../settings'
 import type { AppSettings } from '../settings'
+import { api } from '../api'
 
 interface Props {
   onClose: () => void
@@ -160,14 +161,24 @@ export default function SettingsPanel({ onClose }: Props): JSX.Element {
             <span>
               会话日志落盘{modifiedBadge('sessionLog')}
             </span>
-            <button
-              type="button"
-              className={`settings-toggle ${settings.sessionLog ? 'on' : ''}`}
-              aria-pressed={settings.sessionLog}
-              onClick={() => setSettings({ sessionLog: !settings.sessionLog })}
-            >
-              <i />
-            </button>
+            <div className="settings-row-controls">
+              <button
+                type="button"
+                className="btn settings-open-dir"
+                title="打开日志目录"
+                onClick={() => void api.sessionLog.openDir()}
+              >
+                打开目录
+              </button>
+              <button
+                type="button"
+                className={`settings-toggle ${settings.sessionLog ? 'on' : ''}`}
+                aria-pressed={settings.sessionLog}
+                onClick={() => setSettings({ sessionLog: !settings.sessionLog })}
+              >
+                <i />
+              </button>
+            </div>
           </div>
           <div className="settings-hint">开启后终端输出按「连接名-日期」写入本地日志目录</div>
           <div className="settings-row">

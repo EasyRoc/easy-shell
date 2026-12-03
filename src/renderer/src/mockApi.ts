@@ -260,7 +260,9 @@ export function createMockApi(): EasyShellApi {
       setEnabled: (v) => {
         const w = window as unknown as { __sessionLogEnabled?: boolean }
         w.__sessionLogEnabled = v
-      }
+      },
+      // mock 下浏览器无目录概念
+      openDir: () => {}
     },
     connections: {
       list: async () => load().connections,

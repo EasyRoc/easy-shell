@@ -232,6 +232,20 @@ export default function App(): JSX.Element {
     return newKey
   }
 
+  // 标签拖拽重排（v1.3.0）：把 draggedKey 移到 targetKey 当前位置
+  const handleReorderSessions = (draggedKey: string, targetKey: string): void => {
+    if (draggedKey === targetKey) return
+    setSessions((prev) => {
+      const from = prev.findIndex((s) => s.key === draggedKey)
+      const to = prev.findIndex((s) => s.key === targetKey)
+      if (from === -1 || to === -1) return prev
+      const next = [...prev]
+      const [moved] = next.splice(from, 1)
+      next.splice(to, 0, moved)
+      return next
+    })
+  }
+
   const handleCloseOthers = (key: string): void => {
     const kept = sessions.filter((s) => s.key === key)
     setSessions(kept)
@@ -423,6 +437,7 @@ export default function App(): JSX.Element {
             sessions={sessions}
             activeKey={activeSession}
             onSwitch={setActiveSession}
+            onReorderSessions={handleReorderSessions}
             onClose={handleCloseSession}
             onBack={() => setView('list')}
             onStateChange={handleSessionState}
