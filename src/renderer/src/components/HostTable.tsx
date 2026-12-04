@@ -304,6 +304,8 @@ export default function HostTable(props: Props): JSX.Element {
                         tabIndex={0}
                         onMouseEnter={() => setInfoHover(c.id)}
                         onMouseLeave={() => setInfoHover((h) => (h === c.id ? null : h))}
+                        onFocus={() => setInfoHover(c.id)}
+                        onBlur={() => setInfoHover((h) => (h === c.id ? null : h))}
                       >
                         {c.sysInfo.os} · {c.sysInfo.cpuCores}核 ·{' '}
                         {c.sysInfo.memTotal} · {c.sysInfo.diskTotal}

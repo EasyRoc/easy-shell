@@ -415,11 +415,17 @@ export default function FilePanel({
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
-        <button className="fp-btn" title="刷新" onClick={() => refresh(path)}>
+        <button
+          className="fp-btn"
+          aria-label="刷新"
+          title="刷新"
+          onClick={() => refresh(path)}
+        >
           ⟳
         </button>
         <button
           className={`fp-btn ${showHidden ? 'active' : ''}`}
+          aria-label={showHidden ? '隐藏以 . 开头的文件' : '显示以 . 开头的隐藏文件'}
           title={showHidden ? '隐藏以 . 开头的文件' : '显示以 . 开头的隐藏文件'}
           onClick={toggleHidden}
         >
@@ -427,6 +433,7 @@ export default function FilePanel({
         </button>
         <button
           className="fp-btn"
+          aria-label="新建文件夹"
           title="新建文件夹"
           onClick={() => setCreating(true)}
         >
@@ -434,6 +441,7 @@ export default function FilePanel({
         </button>
         <button
           className="fp-btn"
+          aria-label="上传"
           title="上传"
           onClick={() => uploadInputRef.current?.click()}
         >
@@ -441,12 +449,18 @@ export default function FilePanel({
         </button>
         <button
           className="fp-btn"
+          aria-label="上传文件夹"
           title="上传文件夹"
           onClick={() => uploadDirInputRef.current?.click()}
         >
           ⇧
         </button>
-        <button className="fp-btn" title="关闭面板" onClick={onClose}>
+        <button
+          className="fp-btn"
+          aria-label="关闭面板"
+          title="关闭面板"
+          onClick={onClose}
+        >
           ×
         </button>
         <input

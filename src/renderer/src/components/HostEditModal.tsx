@@ -137,7 +137,7 @@ export default function HostEditModal(props: Props): JSX.Element {
       <div className="modal">
         <div className="modal-header">
           {c ? '编辑 SSH 连接' : '新建 SSH 连接'}
-          <button className="modal-close" onClick={props.onClose}>
+          <button className="modal-close" aria-label="关闭" onClick={props.onClose}>
             ×
           </button>
         </div>

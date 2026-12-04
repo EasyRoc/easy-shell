@@ -53,7 +53,7 @@ export default function SnippetsModal({ onClose }: Props): JSX.Element {
       <div className="modal snippets-modal">
         <div className="modal-header">
           命令片段
-          <button className="modal-close" onClick={onClose}>
+          <button className="modal-close" aria-label="关闭" onClick={onClose}>
             ×
           </button>
         </div>

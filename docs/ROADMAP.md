@@ -35,6 +35,31 @@
 - [ ] ImportConfigModal 支持 Esc 关闭（HostEditModal 支持而它不支持，关闭 affordance 不一致；v1.4.0 GUI 验收发现）→ v1.5.0 完成
 - [ ] sysInfo 定时自动刷新（可选开关 + 间隔；v1.5.0 评估价值存疑暂缓）
 
+## v1.9.0 · 键盘可及性收口（已完成，2026-12-04）
+
+**目标**：走查终端区边角 UI 发现的可及性缺口：片段下拉是 v0.8.0 菜单键盘化的漏网同类组件（裸 div 无 role/键盘）；全项目 17 处纯符号按钮无 aria-label（accessible name 落到无语义符号）；ZMODEM 进度浮层无 progressbar 语义与 live 区域；sysinfo 悬停详情卡 hover-only，键盘用户不可达。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | 片段下拉键盘化 | 走查：TerminalView.tsx:635 裸 div | role=menu/menuitem、打开聚焦第一项、↑↓ 循环、Enter 发送、Esc 关闭（对齐 v0.8.0 Tab/Term 菜单规范） |
+| 2 | 符号按钮 aria-label 全量补齐 | 扫描：17 处纯符号无 aria | 终端工具条 ⧉▥▤⊞⇉⊟⌘、标签 ×、搜索条 ↑↓×+input、FilePanel 👁×、四个 modal ×；aria-label 取自现有 title 文案 |
+| 3 | ZMODEM 浮层语义化 | 走查：zm-bar/zm-msg 裸 div | 进度条 role=progressbar + valuemin/max/now；消息区 aria-live=polite |
+| 4 | sysinfo 悬停卡键盘可达 | 走查：JS hover 状态控制 | ⟳ 聚焦显示详情卡、失焦隐藏（onFocus/onBlur 同步 setInfoHover） |
+
+**不做**：xterm screenReaderMode（需评估性能与交互变化）、悬停卡触摸端适配。
+
+**验收记录（2026-12-04，全部通过）**：
+- #1 键盘链 GUI 实证：点 ⌘ 打开 → role=menu + 焦点自动落首项；↓/↑ 在 menuitem 间移动且越界循环（首项 ↑→「管理片段…」）；
+  Enter 触发发送（高危片段正确弹「发送命令片段」确认，含命令回显）；Esc 关闭（菜单+overlay 消失）。
+  实现：抽独立 SnippetMenu.tsx，完整对齐 TabContextMenu 模式（捕获级 Esc、同步+rAF 抢焦点、Enter/空格显式触发）。
+- #2 aria-label 落地 23 处（扫描 17 + 实测补获 6）：终端工具条 ⧉▥▤⊞⇉⊟⌘、两处标签 ×（term-tab + topbar session-tab，
+  后者为 GUI 实测新发现，aria 带会话名）、搜索条 input/↑↓×、FilePanel ⟳👁+↑⇧×、四个 modal ×。GUI computedStyle 抽查全生效。
+- #3 ZMODEM 语义：zm-overlay aria-live=polite、装饰图标 aria-hidden、zm-bar role=progressbar + valuemin/max/now（随 percent 更新）。
+  验证口径：静态 JSX 属性 + tsc（mock 无真实 ZMODEM 会话，DOM 动态值未实测）。
+- #4 悬停卡键盘可达：.sys-info 本有 tabIndex=0，补 onFocus/onBlur 同步 setInfoHover；GUI 实证 focus 开卡 → blur 收卡。
+  坑：IAB 渲染节流下 150ms 断言过早误判失败，600ms 后正确——断言等待要按节流环境放宽。
+- 回归：tsc -b 0 错误；新建/编辑弹窗与设置面板开/Esc 关正常；直连终端正常；页面零 JS 错误。
+
 ## v1.8.0 · 语义色对比收尾（已完成，2026-12-04）
 
 **目标**：v1.7.0 审计方法扩展到 dim/green/yellow 后的遗留修正：paper 主题 dim 仅 3.47/3.78（亮色系正文线 4.5）、light/paper 的 green 作文字时 2.88~3.48（延迟数字/状态字场景）、active 分组卡绿字在绿底上仅 2.47（改中性文字色+底色强调，对齐 VS Code 侧栏做法）、light/paper yellow 警示字 3.30/3.64。纯 CSS 变量与少量规则。

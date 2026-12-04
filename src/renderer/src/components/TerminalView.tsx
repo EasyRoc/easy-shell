@@ -16,6 +16,7 @@ import TabContextMenu from './TabContextMenu'
 import TermContextMenu from './TermContextMenu'
 import ConfirmModal from './ConfirmModal'
 import SnippetsModal from './SnippetsModal'
+import SnippetMenu from './SnippetMenu'
 import { Snippet, getSnippets, useSnippets } from '../snippets'
 import { ZmodemHandler } from '../zmodem'
 import type { ZmodemUi } from '../zmodem'
@@ -459,6 +460,7 @@ export default function TerminalView(props: Props): JSX.Element {
             )}
             <button
               className="close"
+              aria-label="关闭标签"
               title="关闭标签"
               onClick={(e) => {
                 e.stopPropagation()
@@ -473,6 +475,7 @@ export default function TerminalView(props: Props): JSX.Element {
         {props.activeKey && props.onDuplicateKey && (
           <button
             className="back-btn"
+            aria-label="复制窗口"
             title="复制窗口"
             onClick={() => {
               if (props.activeKey) props.onDuplicateKey?.(props.activeKey)
@@ -485,6 +488,7 @@ export default function TerminalView(props: Props): JSX.Element {
           <>
             <button
               className="back-btn"
+              aria-label="向右分屏"
               title="向右分屏"
               onClick={() => startSplit(props.activeKey!, 'horizontal')}
             >
@@ -492,6 +496,7 @@ export default function TerminalView(props: Props): JSX.Element {
             </button>
             <button
               className="back-btn"
+              aria-label="向下分屏"
               title="向下分屏"
               onClick={() => startSplit(props.activeKey!, 'vertical')}
             >
@@ -499,6 +504,7 @@ export default function TerminalView(props: Props): JSX.Element {
             </button>
             <button
               className="back-btn"
+              aria-label="四宫格分屏"
               title="四宫格分屏"
               onClick={() => startGrid(props.activeKey!)}
             >
@@ -510,12 +516,18 @@ export default function TerminalView(props: Props): JSX.Element {
           <>
             <button
               className={`back-btn ${broadcast ? 'active' : ''}`}
+              aria-label={broadcast ? '广播输入：开' : '广播输入：关'}
               title={broadcast ? '广播输入：开（输入同步到所有窗格）' : '广播输入：关'}
               onClick={() => setBroadcast((v) => !v)}
             >
               ⇉
             </button>
-            <button className="back-btn" title="退出分屏" onClick={exitSplit}>
+            <button
+              className="back-btn"
+              aria-label="退出分屏"
+              title="退出分屏"
+              onClick={exitSplit}
+            >
               ⊟
             </button>
           </>
@@ -523,6 +535,7 @@ export default function TerminalView(props: Props): JSX.Element {
         {props.activeKey && (
           <button
             className="back-btn snippet-entry"
+            aria-label="命令片段"
             title="命令片段"
             onClick={(e) => {
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
@@ -633,35 +646,14 @@ export default function TerminalView(props: Props): JSX.Element {
         />
       )}
       {snippetMenu && (
-        <div
-          className="ctx-menu snippet-menu"
-          style={{ left: snippetMenu.x, top: snippetMenu.y }}
-        >
-          {snippets.length === 0 && (
-            <div className="snippet-menu-empty">暂无片段</div>
-          )}
-          {snippets.map((s) => (
-            <button
-              key={s.id}
-              className="ctx-item snippet-send-item"
-              title={s.confirm ? '发送前将请求确认' : s.cmd}
-              onClick={() => sendSnippet(s)}
-            >
-              <span className="ctx-ic">▶</span>
-              {s.name || s.cmd}
-              {s.confirm && <em className="snippet-confirm-tag">需确认</em>}
-            </button>
-          ))}
-          <button
-            className="ctx-item"
-            onClick={() => {
-              setSnippetMenu(null)
-              setShowSnippetsModal(true)
-            }}
-          >
-            <span className="ctx-ic">+</span>管理片段…
-          </button>
-        </div>
+        <SnippetMenu
+          x={snippetMenu.x}
+          y={snippetMenu.y}
+          snippets={snippets}
+          onSend={sendSnippet}
+          onManage={() => setShowSnippetsModal(true)}
+          onDismiss={() => setSnippetMenu(null)}
+        />
       )}
       {pendingSnippet && (
         <ConfirmModal
@@ -1066,9 +1058,11 @@ function TermBody(props: {
         />
       )}
       {zmUi && (
-        <div className={`zm-overlay ${zmUi.phase}`}>
+        <div className={`zm-overlay ${zmUi.phase}`} aria-live="polite">
           <div className="zm-row">
-            <span className="zm-ic">{zmUi.type === 'send' ? '⇧' : '⇩'}</span>
+            <span className="zm-ic" aria-hidden="true">
+              {zmUi.type === 'send' ? '⇧' : '⇩'}
+            </span>
             <span className="zm-file" title={zmUi.file}>
               {zmUi.file || 'ZMODEM'}
             </span>
@@ -1090,7 +1084,14 @@ function TermBody(props: {
             )}
           </div>
           {zmUi.phase === 'transfer' && (
-            <div className="zm-bar">
+            <div
+              className="zm-bar"
+              role="progressbar"
+              aria-label="ZMODEM 传输进度"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(zmUi.percent)}
+            >
               <div className="zm-bar-fill" style={{ width: `${zmUi.percent}%` }} />
             </div>
           )}
@@ -1102,6 +1103,7 @@ function TermBody(props: {
         <div className="term-search">
           <input
             className="term-search-input"
+            aria-label="搜索终端"
             autoFocus
             placeholder="搜索终端…"
             value={searchQuery}
@@ -1115,13 +1117,28 @@ function TermBody(props: {
               if (e.key === 'Escape') closeSearch()
             }}
           />
-          <button className="term-search-btn" title="上一个 (Shift+Enter)" onClick={searchPrev}>
+          <button
+            className="term-search-btn"
+            aria-label="上一个"
+            title="上一个 (Shift+Enter)"
+            onClick={searchPrev}
+          >
             ↑
           </button>
-          <button className="term-search-btn" title="下一个 (Enter)" onClick={searchNext}>
+          <button
+            className="term-search-btn"
+            aria-label="下一个"
+            title="下一个 (Enter)"
+            onClick={searchNext}
+          >
             ↓
           </button>
-          <button className="term-search-btn" title="关闭 (Esc)" onClick={closeSearch}>
+          <button
+            className="term-search-btn"
+            aria-label="关闭"
+            title="关闭 (Esc)"
+            onClick={closeSearch}
+          >
             ×
           </button>
         </div>

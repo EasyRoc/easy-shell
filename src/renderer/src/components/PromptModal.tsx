@@ -28,7 +28,12 @@ export default function PromptModal(props: Props): JSX.Element {
       onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()}
     >
       <div className="prompt-modal">
-        <button className="modal-close" title="关闭" onClick={props.onCancel}>
+        <button
+          className="modal-close"
+          aria-label="关闭"
+          title="关闭"
+          onClick={props.onCancel}
+        >
           ×
         </button>
         <div className="prompt-title">{props.title}</div>

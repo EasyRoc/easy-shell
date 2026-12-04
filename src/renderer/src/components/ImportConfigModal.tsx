@@ -74,7 +74,7 @@ export default function ImportConfigModal(props: Props): JSX.Element {
       <div className="modal import-modal">
         <div className="modal-header">
           导入 ssh config
-          <button className="modal-close" onClick={props.onClose}>
+          <button className="modal-close" aria-label="关闭" onClick={props.onClose}>
             ×
           </button>
         </div>

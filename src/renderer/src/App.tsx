@@ -458,6 +458,7 @@ export default function App(): JSX.Element {
             {s.name}
             <button
               className="close"
+              aria-label={`关闭会话 ${s.name}`}
               title="关闭标签"
               onClick={(e) => {
                 e.stopPropagation()
