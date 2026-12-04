@@ -8,7 +8,7 @@
   --border-soft: #2a2a2c;
   --text: #e8e8e8;
   --text-dim: #9a9a9e;
-  --text-faint: #636366;
+  --text-faint: #7a7a7e;
   --green: #34c759;
   --green-hover: #2db04e;
   --green-dim: rgba(52, 199, 89, 0.18);
@@ -34,7 +34,7 @@
   --border-soft: #1c1c1e;
   --text: #f0f0f0;
   --text-dim: #8e8e93;
-  --text-faint: #545456;
+  --text-faint: #6a6a6e;
   --green: #30d158;
   --green-hover: #28b34c;
   --green-dim: rgba(48, 209, 88, 0.18);
@@ -59,7 +59,7 @@
   --border-soft: #1c2a44;
   --text: #e3ecf7;
   --text-dim: #8ba3c7;
-  --text-faint: #54688a;
+  --text-faint: #5f74a0;
   --green: #34c759;
   --green-hover: #2db04e;
   --green-dim: rgba(52, 199, 89, 0.2);
@@ -84,7 +84,7 @@
   --border-soft: #e5e5ea;
   --text: #1d1d1f;
   --text-dim: #6e6e73;
-  --text-faint: #aeaeb2;
+  --text-faint: #6e6e73;
   --green: #28a745;
   --green-hover: #218838;
   --green-dim: rgba(40, 167, 69, 0.15);
@@ -109,7 +109,7 @@
   --border-soft: #eae3d3;
   --text: #3a352a;
   --text-dim: #8a8171;
-  --text-faint: #b5ac99;
+  --text-faint: #6b675c;
   --green: #3d9a50;
   --green-hover: #338543;
   --green-dim: rgba(61, 154, 80, 0.15);
@@ -128,6 +128,16 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+/* v1.7.0 焦点可见性兜底：键盘 Tab 导航时所有可交互元素都有可见焦点。
+   组件级 .xxx:focus-visible 样式（0,2,0）优先级更高，会覆盖此兜底。 */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
 }
 
 html,
@@ -360,6 +370,7 @@ textarea::placeholder {
   border-radius: 6px;
   cursor: pointer;
   color: var(--text-dim);
+  transition: background-color 0.15s;
 }
 
 /* v0.7.0 侧栏入口 button 化：补齐按钮宽度与键盘焦点样式 */
@@ -394,6 +405,12 @@ button.group-item {
 .group-item .count {
   font-size: 11px;
   color: var(--text-faint);
+}
+
+/* v1.7.0 active 分组卡计数：green-dim 底上取 text@0.75，五主题对比度实测 ≥4.5 */
+.group-item.active .count {
+  color: var(--text);
+  opacity: 0.75;
 }
 
 .group-item .del {
@@ -1351,6 +1368,7 @@ button.host-addr:hover {
   color: var(--text-dim);
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 0.15s;
   /* 标签不收缩：多标签触发容器横向滚动而非相互挤压（v1.2.0） */
   flex: none;
   max-width: 220px;
@@ -1717,6 +1735,7 @@ button.host-addr:hover {
   font-size: 12px;
   cursor: default;
   user-select: none;
+  transition: background-color 0.15s;
 }
 
 .fp-row:hover {
@@ -2067,7 +2086,7 @@ tbody tr.dragging {
   font-size: 12.5px;
   color: var(--text);
   cursor: default;
-  transition: background 0.1s;
+  transition: background 0.15s;
 }
 
 /* v0.8.0 菜单项 button 化（键盘可达）：补齐宽度与焦点样式 */

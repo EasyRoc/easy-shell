@@ -35,6 +35,31 @@
 - [ ] ImportConfigModal 支持 Esc 关闭（HostEditModal 支持而它不支持，关闭 affordance 不一致；v1.4.0 GUI 验收发现）→ v1.5.0 完成
 - [ ] sysInfo 定时自动刷新（可选开关 + 间隔；v1.5.0 评估价值存疑暂缓）
 
+## v1.7.0 · 视觉可及性与微交互（已完成，2026-12-04）
+
+**目标**：程序化 UI 审计（对比度实测 + 焦点态清点）发现的三类视觉缺口：亮色系主题辅助文本对比度严重不达标（2.0~2.4:1，AA 正文要求 4.5）、focus-visible 全局仅 4 处零散覆盖、高频交互元素缺过渡反馈。纯 CSS 为主的小步快跑版。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | 主题辅助文本对比度分级修复 | 实测：sys-info 2.03、侧栏计数 1.42 | 亮色系（light/paper）text-faint ≥4.5:1；暗色系（dark）≥3.0:1；navy 校验记录；五主题实测表 |
+| 2 | focus-visible 全局兜底 | 清点：全 CSS 仅 4 处 | button/input/select 通用 :focus-visible 样式（outline 可见不突兀），键盘 Tab 走查 |
+| 3 | 高频交互过渡统一 | 审计：transition 仅 9 处 | .btn/.group-item/.fp-row/.term-tab/.ctx-item 补 background-color 0.15s 过渡 |
+| 4 | 侧栏 active 态计数对比 | 实测：green-dim 上 1.42 | active 分组卡计数用 text-dim 级颜色 |
+
+**不做**：动效体系（骨架屏/页面切换动画，工程大）、亮暗主题跟随系统（需设置项决策）。
+
+**验收记录（2026-12-04，全部通过）**：
+- #1 对比度实测表（.tmp/contrast-check.js，faint 双底 @bg/@panel + active 计数 greenDim 合成底）：
+  dark 4.03/3.67、black 3.90/3.50、navy 3.70/3.36（暗色系 ≥3.0 ✓）；light 4.66/5.07、paper 5.10/5.55（亮色系 ≥4.5 ✓）；
+  active 计数（text@0.75 方案）：6.46/8.52/6.39/6.47/4.85 全 ≥4.5 ✓。
+  改动值：dark faint #636366→#7a7a7e、black #545456→#6a6a6e、navy #54688a→#5f74a0、light #aeaeb2→#6e6e73、paper #b5ac99→#6b675c。
+  教训：faint 在 panel（比 bg 亮）上对比度更低，验收必须双底都测，首轮只测 @bg 漏了 3 项。
+- #2 兜底生效：.btn/input/表头按钮 focusVisible 后 outline 2px 绿 offset 1px；.group-item 组件级 offset -2px 优先级未被破坏。
+  局限：IAB 环境 Tab 键不派发焦点移动（cua/press 均无法走焦点链），以 focus({focusVisible:true}) 等效验证 CSS 规则。
+- #3 五类过渡：.btn/.group-item computedStyle 实证，.term-tab/.fp-row/.ctx-item CSSOM 规则实证（DOM 未挂载）。
+- #4 active 计数：真实 DOM 读数 color text、opacity 0.75 生效（light 主题 active 卡实证）。
+- 回归：tsc web/node 双 0 错误；vite mock 渲染与交互无异常。
+
 ## v1.6.0 · 文件面板批量与会话细节（已完成，2026-12-04）
 
 **目标**：循环走到文件面板与终端区域：SFTP 无多选是同类产品（Xftp/FinalShell）标配差距；配传输队列清理、会话标签重命名、ZMODEM 发送批次验证补齐。
