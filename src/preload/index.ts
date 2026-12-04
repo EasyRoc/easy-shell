@@ -103,6 +103,7 @@ const api: EasyShellApi = {
     clearFinishedTasks: () => ipcRenderer.invoke('sftp:clearFinishedTasks'),
     pickSavePath: (defaultName) =>
       ipcRenderer.invoke('sftp:pickSavePath', defaultName),
+    pickDirectory: () => ipcRenderer.invoke('sftp:pickDirectory'),
     onTasks: (cb) => {
       const listener = (_e: IpcRendererEvent, tasks: SftpTask[]): void => cb(tasks)
       ipcRenderer.on('sftp:tasks', listener)

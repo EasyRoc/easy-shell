@@ -567,6 +567,43 @@ tbody tr.row-selected td {
   border-bottom-color: var(--border-soft);
 }
 
+/* ---------- v1.6.0 会话标签重命名 ---------- */
+.term-tab .tab-rename {
+  width: 90px;
+  padding: 1px 4px;
+  font-size: 12px;
+  border: 1px solid var(--green);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: var(--text);
+  outline: none;
+}
+
+/* ---------- v1.6.0 文件面板批量操作 ---------- */
+.fp-batch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--green-dim);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.fp-batch-count {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.fp-check {
+  flex-shrink: 0;
+  margin: 0 4px 0 0;
+}
+
+.fp-row.row-selected {
+  background: var(--green-dim);
+}
+
 tbody td {
   padding: 12px;
   border-bottom: 1px solid var(--border-soft);

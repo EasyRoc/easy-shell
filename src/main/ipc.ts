@@ -259,6 +259,16 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     const result = await dialog.showSaveDialog(win, { defaultPath: defaultName })
     return result.canceled || !result.filePath ? null : result.filePath
   })
+  // v1.6.0 批量下载：选一次目标目录
+  ipcMain.handle('sftp:pickDirectory', async () => {
+    const win = getWindow()
+    if (!win) throw new Error('窗口不存在')
+    const result = await dialog.showOpenDialog(win, {
+      title: '选择保存目录',
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]
+  })
   // ---------- ssh config 导入 ----------
   ipcMain.handle('sshconfig:preview', () => sshConfig.readSshConfig())
   ipcMain.handle(

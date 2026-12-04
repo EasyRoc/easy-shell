@@ -99,6 +99,51 @@ export default function FilePanel({
   const uploadInputRef = useRef<HTMLInputElement>(null)
   const uploadDirInputRef = useRef<HTMLInputElement | null>(null)
   const [tasks, setTasks] = useState<SftpTask[]>([])
+  // v1.6.0 批量选择（文件/目录名集合）
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [pendingBatchRemove, setPendingBatchRemove] = useState<SftpFileEntry[] | null>(null)
+  const toggleSelect = (name: string): void => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(name)) next.delete(name)
+      else next.add(name)
+      return next
+    })
+  }
+  // 批量下载：选一次目标目录，逐个入队（保留相对文件名）
+  const handleBatchDownload = async (): Promise<void> => {
+    const items = visibleEntries.filter((e) => selected.has(e.name))
+    if (items.length === 0) return
+    setError(null)
+    try {
+      const dir = await api.sftp.pickDirectory()
+      if (!dir) return
+      for (const e of items) {
+        void api.sftp
+          .enqueueDownload(sessionId, joinPath(path, e.name), joinPath(dir, e.name))
+          .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  // 批量删除确认执行（isDir 取各自行，互不影响）
+  const confirmBatchRemove = async (): Promise<void> => {
+    const items = pendingBatchRemove
+    setPendingBatchRemove(null)
+    if (!items || items.length === 0) return
+    setError(null)
+    try {
+      for (const e of items) {
+        await api.sftp.remove(sessionId, joinPath(path, e.name), e.isDir)
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setSelected(new Set())
+      refresh(path)
+    }
+  }
 
   // 传输队列统一展示：订阅推送 + 初始拉取（跨 session 全量任务）
   useEffect(() => {
@@ -146,6 +191,7 @@ export default function FilePanel({
         setEntries(list)
         setPath(dir)
         setPathInput(dir === '.' ? '.' : dir)
+        setSelected(new Set()) // 换目录后批量选择失效
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
         // 目录类失败统一成可操作的文案（含路径），其余保持底层错误原样
@@ -464,15 +510,48 @@ export default function FilePanel({
             />
           </div>
         )}
+        {selected.size > 0 && (
+          <div className="fp-batch">
+            <span className="fp-batch-count">已选 {selected.size} 项</span>
+            <button
+              className="fp-op"
+              title="下载所选到目录"
+              onClick={() => void handleBatchDownload()}
+            >
+              ↓ 下载
+            </button>
+            <button
+              className="fp-op danger"
+              title="删除所选"
+              onClick={() => {
+                const items = visibleEntries.filter((e) => selected.has(e.name))
+                setPendingBatchRemove(items)
+              }}
+            >
+              🗑 删除
+            </button>
+            <button className="fp-op" onClick={() => setSelected(new Set())}>
+              取消
+            </button>
+          </div>
+        )}
         {visibleEntries.map((entry) => (
           <div
             key={entry.name}
-            className="fp-row"
+            className={`fp-row${selected.has(entry.name) ? ' row-selected' : ''}`}
             onDoubleClick={() => {
               if (entry.isDir) refresh(joinPath(path, entry.name))
               else handleDownload(entry)
             }}
           >
+            <input
+              type="checkbox"
+              className="fp-check"
+              aria-label={`选择 ${entry.name}`}
+              checked={selected.has(entry.name)}
+              onClick={(e) => e.stopPropagation()}
+              onChange={() => toggleSelect(entry.name)}
+            />
             <span className="fp-icon">{fileIcon(entry)}</span>
             {renaming === entry.name ? (
               <input
@@ -621,6 +700,16 @@ export default function FilePanel({
         </div>
       )}
 
+      {pendingBatchRemove && (
+        <ConfirmModal
+          title="批量删除"
+          message={`确定删除选中的 ${pendingBatchRemove.length} 项吗？\n文件夹内的全部内容会被一并删除。`}
+          danger
+          okText="删除"
+          onOk={() => void confirmBatchRemove()}
+          onCancel={() => setPendingBatchRemove(null)}
+        />
+      )}
       {pendingRemove && (
         <ConfirmModal
           title={pendingRemove.isDir ? '删除文件夹' : '删除文件'}

@@ -102,11 +102,16 @@ interface Props {
   onCloseAll?: () => void
   /** 标签拖拽重排（v1.3.0）：draggedKey 移到 targetKey 位置 */
   onReorderSessions?: (draggedKey: string, targetKey: string) => void
+  /** v1.6.0 会话标签重命名（空值由调用方还原为默认名） */
+  onRenameSession?: (key: string, name: string) => void
 }
 
 export default function TerminalView(props: Props): JSX.Element {
   const [sessionIds, setSessionIds] = useState<Record<string, string>>({})
   const [showFiles, setShowFiles] = useState(false)
+  // v1.6.0 会话标签重命名编辑态
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [renameValue, setRenameValue] = useState('')
   // 终端目录跟随：SessionPane 解析 cd 后上报路径，FilePanel 以 nonce 触发切换
   const [followTarget, setFollowTarget] = useState<{
     path: string
@@ -416,6 +421,11 @@ export default function TerminalView(props: Props): JSX.Element {
               setDragOverTab(null)
             }}
             onClick={() => handleTabSwitch(s.key)}
+            onDoubleClick={(e) => {
+              e.stopPropagation()
+              setRenaming(s.key)
+              setRenameValue(s.name)
+            }}
             onContextMenu={(e) => {
               e.preventDefault()
               setMenu({ key: s.key, x: e.clientX, y: e.clientY })
@@ -424,7 +434,29 @@ export default function TerminalView(props: Props): JSX.Element {
             <span
               className={`dot ${s.status === 'connected' ? '' : 'closed'}`}
             />
-            <span className="tab-name">{s.name}</span>
+            {renaming === s.key ? (
+              <input
+                className="tab-rename"
+                autoFocus
+                value={renameValue}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => setRenameValue(e.target.value)}
+                onBlur={() => {
+                  props.onRenameSession?.(s.key, renameValue.trim())
+                  setRenaming(null)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    props.onRenameSession?.(s.key, renameValue.trim())
+                    setRenaming(null)
+                  } else if (e.key === 'Escape') {
+                    setRenaming(null) // 空值还原由 App 层判断
+                  }
+                }}
+              />
+            ) : (
+              <span className="tab-name">{s.name}</span>
+            )}
             <button
               className="close"
               title="关闭标签"

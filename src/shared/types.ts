@@ -214,6 +214,8 @@ export interface EasyShellApi {
     clearFinishedTasks(): Promise<void>
     /** 弹保存框选路径（不启动传输）；取消返回 null。配合 enqueueDownload 使用 */
     pickSavePath(defaultName: string): Promise<string | null>
+    /** v1.6.0 批量下载选目标目录（取消返回 null） */
+    pickDirectory(): Promise<string | null>
     onTasks(cb: (tasks: SftpTask[]) => void): () => void
   }
   sshConfig: {

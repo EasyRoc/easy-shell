@@ -276,6 +276,17 @@ export default function App(): JSX.Element {
     }
   }
 
+  // v1.6.0 会话标签重命名：空值还原为连接名
+  const handleRenameSession = (key: string, name: string): void => {
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.key !== key) return s
+        const conn = connections.find((c) => c.id === s.connectionId)
+        return { ...s, name: name || conn?.name || s.name }
+      })
+    )
+  }
+
   // v1.5.0 命令面板「断开全部会话」：逐个断开 SSH 并清空标签，回连接列表
   const handleDisconnectAll = (): void => {
     if (sessions.length === 0) return
@@ -563,6 +574,7 @@ export default function App(): JSX.Element {
             onDuplicateKey={handleDuplicateSession}
             onCloseOthers={handleCloseOthers}
             onCloseAll={handleCloseAll}
+            onRenameSession={handleRenameSession}
           />
         </div>
       )}

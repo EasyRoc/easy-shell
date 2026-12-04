@@ -609,6 +609,12 @@ export function createMockApi(): EasyShellApi {
       },
       // mock：无系统保存框，固定假路径
       pickSavePath: async (defaultName) => '/mock/downloads/' + defaultName,
+      // mock 无 dialog：记录到 window 供 GUI 断言，返回模拟目录
+      pickDirectory: async () => {
+        const w = window as unknown as { __mockPickedDir?: string }
+        w.__mockPickedDir = '/mock/downloads'
+        return '/mock/downloads'
+      },
       onTasks: (cb) => {
         mockTaskListeners.add(cb)
         return () => {
