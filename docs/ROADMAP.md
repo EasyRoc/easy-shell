@@ -35,6 +35,29 @@
 - [ ] ImportConfigModal 支持 Esc 关闭（HostEditModal 支持而它不支持，关闭 affordance 不一致；v1.4.0 GUI 验收发现）→ v1.5.0 完成
 - [ ] sysInfo 定时自动刷新（可选开关 + 间隔；v1.5.0 评估价值存疑暂缓）
 
+## v1.8.0 · 语义色对比收尾（已完成，2026-12-04）
+
+**目标**：v1.7.0 审计方法扩展到 dim/green/yellow 后的遗留修正：paper 主题 dim 仅 3.47/3.78（亮色系正文线 4.5）、light/paper 的 green 作文字时 2.88~3.48（延迟数字/状态字场景）、active 分组卡绿字在绿底上仅 2.47（改中性文字色+底色强调，对齐 VS Code 侧栏做法）、light/paper yellow 警示字 3.30/3.64。纯 CSS 变量与少量规则。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | paper dim 对比修复 | 实测 3.47/3.78 | paper --text-dim #8a8171→#6f6858，@bg/@panel ≥4.5，层次仍弱于 faint（对比 4.99 < 5.10 合理倒挂） |
+| 2 | light/paper green 文字修复 | 实测 2.88~3.48 | light --green #28a745→#188038（4.61/5.02，hover 同步 #13692e）；paper #3d9a50→#147a43（4.87/5.30，hover 用现成 #106335）；focus outline/指示点随变量受益 |
+| 3 | active 分组卡文字色回归中性 | 实测绿字 on 绿底 2.47 | 卡名用 --text、计数维持 text@0.75，绿强调保留在 green-dim 底；active 底上文字对比 ≥4.5（实测 9.45~14.27） |
+| 4 | light/paper yellow 警示字修复 | 实测 3.30/3.64 | light --yellow #b08800→#8a6d00（4.92）；paper #9a7b00→#7a6000（5.42/5.90） |
+
+**不做**：暗色系语义色（已 6~10 达标）、终端 ANSI 配色（themes.ts 独立体系）、sysInfo 自动刷新（存疑暂缓）。
+
+**验收记录（2026-12-04，全部通过）**：
+- 五主题语义色全场景重测（dim/green/yellow，faint 沿用 v1.7.0）：dark 6.14/7.75/11.12、black 6.44/10.39/13.36、navy 6.72/7.79/11.14（≥3 ✓）；
+  light 4.66/4.61/4.92、paper 4.99/4.87/5.90（≥4.5 ✓）。light green #28a745→#188038（hover #13692e、green-dim rgba 同步）、
+  paper dim #8a8171→#6f6858、green #3d9a50→#147a43（hover #106335、green-dim rgba 同步）、yellow #9a7b00→#7a6000、light yellow #b08800→#8a6d00。
+- 层次校验：paper dim(4.99) 弱于 faint(5.10) 合理倒挂 ✓；light dim 4.66 与 faint 5.07 同值异底 ✓。
+- #3 active 卡文字回归中性：GUI 实证 active 卡 color=var(--text)（light rgb(29,29,31)），active 底上对比 9.45~14.27；
+  计数维持 text@0.75 与卡名同族。
+- GUI 变量实证：light/paper 下 green/dim/yellow computedStyle 与目标值逐一相符。
+- 回归：tsc -b 0 错误；vite mock 渲染正常。
+
 ## v1.7.0 · 视觉可及性与微交互（已完成，2026-12-04）
 
 **目标**：程序化 UI 审计（对比度实测 + 焦点态清点）发现的三类视觉缺口：亮色系主题辅助文本对比度严重不达标（2.0~2.4:1，AA 正文要求 4.5）、focus-visible 全局仅 4 处零散覆盖、高频交互元素缺过渡反馈。纯 CSS 为主的小步快跑版。

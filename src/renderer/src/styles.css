@@ -85,13 +85,13 @@
   --text: #1d1d1f;
   --text-dim: #6e6e73;
   --text-faint: #6e6e73;
-  --green: #28a745;
-  --green-hover: #218838;
-  --green-dim: rgba(40, 167, 69, 0.15);
+  --green: #188038;
+  --green-hover: #13692e;
+  --green-dim: rgba(24, 128, 56, 0.15);
   --green-deep: #147a43;
   --green-deep-hover: #106335;
   --red: #d70015;
-  --yellow: #b08800;
+  --yellow: #8a6d00;
   --scrollbar: #c7c7cc;
   --scrollbar-hover: #aeaeb2;
   --mask: rgba(0, 0, 0, 0.35);
@@ -108,15 +108,15 @@
   --border: #ddd5c3;
   --border-soft: #eae3d3;
   --text: #3a352a;
-  --text-dim: #8a8171;
+  --text-dim: #6f6858;
   --text-faint: #6b675c;
-  --green: #3d9a50;
-  --green-hover: #338543;
-  --green-dim: rgba(61, 154, 80, 0.15);
+  --green: #147a43;
+  --green-hover: #106335;
+  --green-dim: rgba(20, 122, 67, 0.15);
   --green-deep: #147a43;
   --green-deep-hover: #106335;
   --red: #c9342b;
-  --yellow: #9a7b00;
+  --yellow: #7a6000;
   --scrollbar: #d5ccb8;
   --scrollbar-hover: #c2b8a2;
   --mask: rgba(60, 50, 30, 0.35);
@@ -391,7 +391,8 @@ button.group-item {
 
 .group-item.active {
   background: var(--green-dim);
-  color: var(--green);
+  /* v1.8.0 文字回归中性色：绿字在绿底上仅 2.47:1，强调交给底色 */
+  color: var(--text);
 }
 
 .group-item .name {
