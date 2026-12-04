@@ -208,8 +208,9 @@ async function mockWaitTasks(ids: string[]): Promise<void> {
 }
 
 export function createMockApi(): EasyShellApi {
-  // 首次启动塞两个带 sysInfo 的 mock 连接，方便调试
-  if (load().connections.length === 0) {
+  // 仅「从未有过数据」时播种演示连接（调试用）；用户删光连接后不复活，
+  // 让零连接态走 first-run 引导卡
+  if (!localStorage.getItem('easy-shell-mock')) {
     save({
       groups: [],
       connections: [
@@ -227,6 +228,14 @@ export function createMockApi(): EasyShellApi {
             cpuCores: 8,
             memTotal: '15G',
             diskTotal: '39G',
+            cpuUsage: 23,
+            memUsed: '6.2G',
+            memUsage: 41,
+            uptime: '3 天 2 小时',
+            partitions: [
+              { fs: '/dev/vda1', mount: '/', size: '39G', used: '8.2G', usePct: 22 },
+              { fs: '/dev/vdb1', mount: '/data', size: '200G', used: '173G', usePct: 87 }
+            ],
             collectedAt: Date.now() - 3600_000
           }
         },
@@ -357,6 +366,11 @@ export function createMockApi(): EasyShellApi {
             cpuCores: 4,
             memTotal: '7G',
             diskTotal: '19G',
+            cpuUsage: 47,
+            memUsed: '3.1G',
+            memUsage: 44,
+            uptime: '5 小时 12 分',
+            partitions: [{ fs: '/dev/vda1', mount: '/', size: '19G', used: '4.6G', usePct: 25 }],
             collectedAt: Date.now()
           }
         }

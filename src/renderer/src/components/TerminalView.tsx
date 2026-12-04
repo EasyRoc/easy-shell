@@ -1040,6 +1040,13 @@ function TermBody(props: {
             <span className="zm-file" title={zmUi.file}>
               {zmUi.file || 'ZMODEM'}
             </span>
+            {zmUi.batchIndex != null && zmUi.batchIndex > 0 && !zmUi.batchSummary && (
+              <span className="zm-batch">
+                {zmUi.batchTotal && zmUi.batchTotal > 0
+                  ? `${zmUi.batchIndex}/${zmUi.batchTotal}`
+                  : `第 ${zmUi.batchIndex} 个`}
+              </span>
+            )}
             <span className="zm-pct">{zmUi.percent}%</span>
             {zmUi.phase === 'transfer' && (
               <button
@@ -1055,6 +1062,7 @@ function TermBody(props: {
               <div className="zm-bar-fill" style={{ width: `${zmUi.percent}%` }} />
             </div>
           )}
+          {zmUi.batchSummary && <div className="zm-msg zm-summary">{zmUi.batchSummary}</div>}
           {zmUi.message && <div className="zm-msg">{zmUi.message}</div>}
         </div>
       )}

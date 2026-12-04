@@ -1781,6 +1781,144 @@ button.host-addr:hover {
   to { transform: rotate(360deg); }
 }
 
+/* ---------- v1.4.0 系统信息悬停详情卡 ----------
+   卡片是 .sys-info 的子元素，贴齐父元素无间隙，
+   鼠标移入卡片不会触发父级 mouseleave */
+.sys-info {
+  position: relative;
+  cursor: default;
+}
+
+.sys-info-card {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 240px;
+  max-width: 320px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  color: var(--text);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  cursor: default;
+}
+
+.sic-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.sic-title {
+  font-weight: 600;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.sic-time {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.sic-label {
+  width: 36px;
+  flex-shrink: 0;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sic-val {
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.sic-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 5px 0;
+}
+
+.usage-bar {
+  flex: 1;
+  height: 6px;
+  min-width: 60px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.usage-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--green);
+  transition: width 0.3s ease;
+}
+
+.usage-bar.high .usage-bar-fill {
+  background: #d29922;
+}
+
+/* ---------- v1.4.0 拖拽连接进分组 ---------- */
+/* 拖动中的连接行半透明 */
+tbody tr.dragging {
+  opacity: 0.45;
+}
+
+/* 侧栏可落组的卡片 hover 提示（绿框 + 内侧虚线） */
+.group-item.drop-hint {
+  outline: 2px dashed var(--green);
+  outline-offset: -2px;
+  background: var(--green-dim);
+}
+
+/* ---------- v1.4.0 首次启动引导卡 ---------- */
+.first-run {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 60px 24px;
+  text-align: center;
+}
+
+.first-run-icon {
+  font-size: 44px;
+  line-height: 1;
+}
+
+.first-run-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.first-run-desc {
+  max-width: 400px;
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.6;
+}
+
+.first-run-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
 /* ---------- 标题栏平台留白 ---------- */
 :root[data-platform='darwin'] .topbar,
 :root[data-platform='darwin'] .term-tabs {
@@ -2181,6 +2319,22 @@ tr:focus-within .row-actions {
   margin-top: 6px;
   color: var(--text-dim);
   word-break: break-all;
+}
+
+/* v1.4.0 批次徽标与汇总行 */
+.zm-batch {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--green-dim);
+  color: var(--green);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.zm-summary {
+  color: var(--text);
+  font-weight: 600;
 }
 
 /* ---------- v0.9.0 SFTP 传输队列 ---------- */

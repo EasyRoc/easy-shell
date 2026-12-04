@@ -15,6 +15,11 @@ export interface ZmodemUi {
   file: string
   percent: number
   message?: string
+  /** v1.4.0 批次上下文：当前第 batchIndex 个（batchTotal=0 表示总数未知，如 sz 接收） */
+  batchIndex?: number
+  batchTotal?: number
+  /** 批次结束的汇总文案（多文件收/发完成时） */
+  batchSummary?: string
 }
 
 const UPLOAD_CHUNK_SIZE = 1024 * 1024 // 1MB/块：File.slice 流式读，不整读进内存
@@ -27,6 +32,12 @@ export class ZmodemHandler {
   private sinks = new Set<string>()
   // 终态提示 3 秒后自动清
   private uiTimer: ReturnType<typeof setTimeout> | null = null
+  // v1.4.0 批次进度：一次 ZMODEM 会话内的多文件计数（batchTotal=0 表示总数未知）
+  private batchIndex = 0
+  private batchTotal = 0
+  private batchFailed = 0
+  // 发送路径已自行弹过汇总时，session_end 不再重复弹
+  private summarized = false
 
   active = false
 
@@ -98,10 +109,27 @@ export class ZmodemHandler {
     const zsession = d.confirm()
     this.session = zsession
     this.active = true
+    this.batchIndex = 0
+    this.batchTotal = 0
+    this.batchFailed = 0
+    this.summarized = false
     zsession.on('session_end', () => {
       this.session = null
       this.active = false
-      this.emitUi(null)
+      // 多文件批次：结束时给汇总（3s 自动清）；单文件维持原行为直接清
+      if (this.batchIndex > 1 && !this.summarized) {
+        const failed = this.batchFailed
+        this.emitUi({
+          phase: failed > 0 ? 'error' : 'done',
+          file: '',
+          percent: 100,
+          batchSummary: `共 ${this.batchIndex} 个文件${
+            failed > 0 ? `，${failed} 个失败` : ''
+          }`
+        })
+      } else {
+        this.emitUi(null)
+      }
     })
 
     if (zsession.type === 'send') {
@@ -118,9 +146,10 @@ export class ZmodemHandler {
         })
         return
       }
+      this.batchTotal = files.length
       await this.sendFiles(zsession, files)
     } else {
-      // 对端 sz：我们收文件
+      // 对端 sz：我们收文件（总数未知，浮层显示「第 n 个」）
       zsession.start()
       zsession.on('offer', (xfer) => {
         void this.handleOffer(xfer as ZmodemXfer)
@@ -131,6 +160,8 @@ export class ZmodemHandler {
   // sz 收单文件：保存框 → 流式落盘 + 进度
   private async handleOffer(xfer: ZmodemXfer): Promise<void> {
     const { name, size } = xfer.get_details()
+    this.batchIndex++
+    const batch = { batchIndex: this.batchIndex, batchTotal: this.batchTotal }
     const begun = await api.zmodem.begin(name)
     if (!begun) {
       xfer.skip()
@@ -153,7 +184,8 @@ export class ZmodemHandler {
                   phase: 'transfer',
                   type: 'receive',
                   file: name,
-                  percent: pct
+                  percent: pct,
+                  ...batch
                 })
               }
             })
@@ -165,16 +197,19 @@ export class ZmodemHandler {
         phase: 'done',
         file: name,
         percent: 100,
-        message: `已保存 ${end?.path ?? begun.path}`
+        message: `已保存 ${end?.path ?? begun.path}`,
+        ...batch
       })
     } catch (e) {
       this.sinks.delete(begun.token)
+      this.batchFailed++
       await api.zmodem.abort(begun.token)
       this.emitUi({
         phase: 'error',
         file: name,
         percent: 0,
-        message: (e as Error).message || String(e)
+        message: (e as Error).message || String(e),
+        ...batch
       })
     }
   }
@@ -184,7 +219,14 @@ export class ZmodemHandler {
     try {
       for (let i = 0; i < files.length; i++) {
         const f = files[i]
-        this.emitUi({ phase: 'transfer', type: 'send', file: f.name, percent: 0 })
+        const batch = { batchIndex: i + 1, batchTotal: files.length }
+        this.emitUi({
+          phase: 'transfer',
+          type: 'send',
+          file: f.name,
+          percent: 0,
+          ...batch
+        })
         const xfer = await zsession.send_offer({
           name: f.name,
           size: f.size,
@@ -192,7 +234,10 @@ export class ZmodemHandler {
           files_remaining: files.length - i,
           bytes_remaining: files.slice(i).reduce((s, x) => s + x.size, 0)
         })
-        if (!xfer) continue // 对端 skip
+        if (!xfer) {
+          this.batchFailed++ // 对端 skip
+          continue
+        }
         let offset = 0
         // 空文件也要 end 一次收尾
         do {
@@ -207,16 +252,19 @@ export class ZmodemHandler {
             phase: 'transfer',
             type: 'send',
             file: f.name,
-            percent: Math.min(100, Math.round((offset / Math.max(f.size, 1)) * 100))
+            percent: Math.min(100, Math.round((offset / Math.max(f.size, 1)) * 100)),
+            ...batch
           })
         } while (offset < f.size)
       }
       await zsession.close()
+      this.summarized = true
       this.emitUi({
         phase: 'done',
         file: '',
         percent: 100,
-        message: `已发送 ${files.length} 个文件`
+        message: `已发送 ${files.length} 个文件`,
+        batchSummary: `已发送 ${files.length} 个文件`
       })
     } catch (e) {
       this.emitUi({

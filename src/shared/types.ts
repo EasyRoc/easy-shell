@@ -10,6 +10,15 @@ export type ProxyConfig = {
   password?: string
 }
 
+/** 磁盘分区信息（df -hP 采集，只保留真实块设备挂载点） */
+export interface SysInfoPartition {
+  fs: string     // 设备名，如 /dev/vda1
+  mount: string  // 挂载点，如 /
+  size: string   // 如 '39G'
+  used: string   // 如 '8.2G'
+  usePct: number // 使用率百分比 0-100
+}
+
 export interface SSHConnection {
   id: string
   name: string
@@ -41,6 +50,12 @@ export interface SSHConnection {
     cpuCores: number  // 如 8
     memTotal: string  // 如 '15G'
     diskTotal: string // 如 '39G'
+    // —— v1.4.0 实时化新增（旧记录无这些字段，详情卡按缺失降级显示）——
+    cpuUsage?: number | null  // CPU 使用率百分比 0-100，null=采样失败
+    memUsed?: string          // 如 '6.2G'
+    memUsage?: number | null  // 内存使用率百分比 0-100
+    uptime?: string           // 如 '3 天 2 小时'
+    partitions?: SysInfoPartition[]
     collectedAt: number
   } | null
   createdAt: number

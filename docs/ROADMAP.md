@@ -16,10 +16,10 @@
 - [x] **SFTP 与终端联动/同步目录**：FinalShell「同步切换目录」、Xftp Synchronized browsing（调研 TL;DR#4，v1.0.0 完成）
 - [x] **ssh config 导入**：VS Code Remote-SSH 直接复用 ~/.ssh/config 的生态位（调研 TL;DR#9，v1.0.0 完成）
 - [x] **跳板机 + 代理**（spec 已有：docs/superpowers/specs/2026-07-18-jumphost-proxy-design.md；跳板参考 Tabby/WindTerm ProxyJump，v1.0.0 完成）
-- [ ] **初始化脚本**（spec 已有：docs/superpowers/specs/2026-07-18-init-script-design.md）
+- [x] **初始化脚本**（spec 已有：docs/superpowers/specs/2026-07-18-init-script-design.md）→ v1.3.0 完成
 - [x] **hostVerifier 指纹校验（TOFU）**（提案 1.1-2，v1.0.0 完成）
-- [ ] **命令面板 Cmd+K/Ctrl+Shift+P**：终端通用入口（调研 TL;DR#2）→ v1.1.0 完成（Cmd/Ctrl+K）
-- [ ] **设置面板升级**：搜索 + 「已修改」标识 + 一键恢复默认（调研 TL;DR#10，参考 VS Code Settings editor）→ v1.1.0 完成
+- [x] **命令面板 Cmd+K/Ctrl+Shift+P**：终端通用入口（调研 TL;DR#2）→ v1.1.0 完成（Cmd/Ctrl+K）
+- [x] **设置面板升级**：搜索 + 「已修改」标识 + 一键恢复默认（调研 TL;DR#10，参考 VS Code Settings editor）→ v1.1.0 完成
 - [x] **连接复制**（提案 1.4-3，v0.8.0）
 - [x] **连接列表搜索框**（提案 1.4-5，v0.8.0）
 - [x] **文件面板宽度可拖拽**（提案 1.3-7，v0.8.0）
@@ -32,6 +32,7 @@
 - [x] 连接列表行键盘导航（行 Enter 连接 + 上下键）（v0.8.0）
 - [x] 操作反馈风格规范（复制类统一 toast、错误类统一出口）（v1.1.0：排查成文，现状即规范）
 - [x] 图标字符集统一（emoji vs 几何符号）与全半角加减号（v1.1.0：对象图标 emoji / 动作与关闭钮几何符号）
+- [ ] ImportConfigModal 支持 Esc 关闭（HostEditModal 支持而它不支持，关闭 affordance 不一致；v1.4.0 GUI 验收发现）
 
 ### 工程项
 - [x] **升级 Electron 到支持期版本**（v1.0.0：31.7.7 → 45.6.0，公证有效免签名直接启动；File.path→webUtils 已在 v0.8.0 迁移完成、ssh2 兼容；全量回归 29 项绿）
@@ -44,6 +45,37 @@
 - [x] **超过 2 窗格分屏**（提案 1.2-10）→ v1.2.0 完成（四宫格）
 - [x] **会话日志落盘**（提案 1.2-8）→ v1.2.0 完成
 - [x] ZMODEM sz 批量传输记住保存目录（v1.0.0：15s 批窗口内自动落同目录，重名加序号）
+
+## v1.4.0 · 功能增量与 UI 细节（已完成，2026-12-04）
+
+**目标**：待办池清空后转向新功能增量：系统信息实时化（对标 FinalShell 资源监控）、拖拽连接进分组、首次启动引导，配 ZMODEM 批次进度与 SFTP 路径反馈两处收尾。用户指定本轮聚焦 UI 与功能点。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | 系统信息实时化 | 提案 1.5 | CPU 使用率（/proc/stat 双采样差值）、内存已用/总量、磁盘分区列表、运行时长；连接行摘要 hover 详情卡展示；本地测试服补 exec 通道真实链路可验 |
+| 2 | 拖拽连接进分组 | 提案 中期#3 | 连接行拖到侧栏分组即归组并持久化，拖拽中视觉反馈；mock GUI 可验 |
+| 3 | 首次启动引导 | 提案 中期#5 | 连接数为空时列表区显示引导卡（新建连接 / 导入 ssh config 两入口），有连接时不显示 |
+| 4 | ZMODEM 批次进度汇总 | v0.9 遗留 | 多文件 sz 批次浮层显示「第 n/m 个 · 文件名」，批次完成后汇总提示；真实链路可验 |
+| 5 | SFTP 路径错误反馈 | QA R2/R5-P3 残留 | 实测非法路径回车与快捷目录失败两条路径，缺口补「路径不存在」提示；失败不覆盖当前列表 |
+
+**不做**：electron-updater / Apple Developer 证书（需用户决策）、i18n 脚手架、CI 流水线（工程独立立项）。
+
+### 实施记录（2026-12-04）
+
+- **#1 系统信息实时化**：`sysInfoCollector` 新增采样——CPU 使用率（单次 exec 内 `grep '^cpu ' /proc/stat` 双采样 0.5s 差值）、内存已用/使用率（free -m used 列）、运行时长（/proc/uptime 人性化）、磁盘分区列表（`df -hP` 过滤伪文件系统只留 /dev/ 块设备）；`SysInfoPartition` 进 shared/types，sysInfo 扩展字段全部可选（旧记录降级显示）；HostTable 行摘要 hover 详情卡：OS + 采集时间（x 分钟前）、CPU/内存/分区使用率条（≥80% 警示色）
+- **#2 拖拽连接进分组**：连接行 `draggable` + dataTransfer（MIME `application/x-easy-shell-conn`）；侧栏分组卡片与「全部」为落点（拖「全部」= 移出分组）；drop-hint 绿色虚线视觉反馈；App `handleMoveToGroup` 持久化 + toast
+- **#3 首次启动引导卡**：零连接态渲染 first-run 引导卡（新建连接 / 导入 ssh config 双入口），替代原 EmptyState 单按钮；mock 播种条件从「连接为空」收窄为「从未有过数据」（用户删光连接后不再复活演示数据，引导卡可见）
+- **#4 ZMODEM 批次进度汇总**：`ZmodemUi` 增 batchIndex/batchTotal/batchSummary；sz 接收逐文件「第 n 个」（总数未知）、rz 发送「n/m」；多文件批次 session_end 汇总「共 N 个文件（M 个失败）」（发送路径已自行汇总则去重）；浮层加批次徽标与汇总行
+- **#5 SFTP 路径错误反馈**：refresh 失败文案统一——`no such file|目录不存在` 类错误改「路径不存在：<路径>」；快捷目录失败不再预改 pathInput（成功时 refresh 内部本就同步），失败保持输入框与列表一致
+
+### 验证记录（2026-12-04）
+
+- **静态**：`npx tsc -b` 0 错误；`npm run build` 三端通过
+- **真实链路 #1**（`run-sysinfo.js`，测试服新增 exec 通道桩）：**2/2**——采集字段全对（cpuUsage 37% 双采样差值、memUsed 6.2G、memUsage 41、uptime 3 天 4 小时、分区过滤 tmpfs 后 2 个、/data 87%）+ store 持久化 + 临时连接容错；electron-stub.cjs 桩（userData + safeStorage 不可用分支）
+- **真实链路 #4**（`run-zmbatch-ui.js`，渲染层 ZmodemHandler 编译版 + 测试服 sz 多文件单会话）：**2/2**——批次 2 文件徽标事件（batchIndex 1/2、batchTotal=0、中间进度）+ session_end 汇总「共 2 个文件」+ 落盘字节正确（20480×2）；单文件维持原行为不弹汇总
+- **GUI（mock）**：hover 详情卡旧数据降级（无数据/仅总量/无分区行）✓、刷新后完整卡（CPU 47% · 4核 / 内存 3.1G/7G · 44% / 运行 / / 分区 25%）✓、87% 警示条 ✓；拖拽归组（toast + 计数 0→1 + groupId 持久化）✓、drop-hint 出现/离开清除 ✓、拖「全部」移出 ✓；零连接引导卡（双入口 + 不复活播种 + 导入入口开 ImportConfigModal）✓；路径框坏路径错误条 + 输入保留 + 列表不动 ✓、快捷目录失败错误条 + pathInput 保持 ✓；回归：新建连接弹窗（含初始化 tab）/ Esc 关闭 / 设置面板 ✓、无页面 JS 错误 ✓
+
+**转待办池**：ImportConfigModal 不支持 Esc 关闭（HostEditModal 支持，关闭 affordance 不一致）。
 
 ## v1.1.0 · 效率与体验打磨（已完成，2026-12-03）
 

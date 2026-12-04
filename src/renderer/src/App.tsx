@@ -138,6 +138,14 @@ export default function App(): JSX.Element {
     reload()
   }
 
+  // v1.4.0 拖拽连接进分组：拖到分组卡片落组，拖到「全部」移出分组
+  const handleMoveToGroup = async (connId: string, groupId: string | null): Promise<void> => {
+    await api.connections.update(connId, { groupId })
+    const g = groups.find((x) => x.id === groupId)
+    showToast(groupId ? `已移动到分组「${g?.name ?? ''}」` : '已移出分组')
+    reload()
+  }
+
   // 连接复制：除 id/创建时间外整份照搬，名称加「副本」
   const handleDuplicate = async (conn: SSHConnection): Promise<void> => {
     const { id: _id, createdAt: _createdAt, ...rest } = conn
@@ -297,19 +305,15 @@ export default function App(): JSX.Element {
       .map((s) => s.connectionId)
   )
 
-  // 列表为空时的提示文案：区分「没有连接」「收藏为空」「最近为空」「分组为空」「搜索无匹配」
+  // 列表为空时的提示文案：区分「收藏为空」「最近为空」「分组为空」「搜索无匹配」
+  // （连接数为 0 时走 first-run 引导卡，不走这里）
   const emptyText =
-    connections.length === 0
+    q && sorted.length === 0
       ? {
-          title: '还没有连接',
-          desc: '新建一个 SSH 连接，即可在这里查看和管理你的服务器'
+          title: '没有匹配的连接',
+          desc: '换个关键词试试，或清空搜索条件'
         }
-      : q && sorted.length === 0
-        ? {
-            title: '没有匹配的连接',
-            desc: '换个关键词试试，或清空搜索条件'
-          }
-        : filter === 'favorite'
+      : filter === 'favorite'
         ? {
             title: '还没有收藏的连接',
             desc: '点击列表中的 ☆ 收藏常用服务器'
@@ -382,6 +386,7 @@ export default function App(): JSX.Element {
           onRemoveGroup={handleRemoveGroup}
           onNewConnection={() => setEditing('new')}
           onImportConfig={() => setShowImport(true)}
+          onDropConnection={(connId, groupId) => void handleMoveToGroup(connId, groupId)}
         />
         <div className="content">
           <div className="content-header">
@@ -404,16 +409,24 @@ export default function App(): JSX.Element {
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          {sorted.length === 0 ? (
-            <EmptyState
-              icon="🔍"
-              title={emptyText.title}
-              desc={emptyText.desc}
-              actionLabel={connections.length === 0 ? '新建连接' : undefined}
-              onAction={
-                connections.length === 0 ? () => setEditing('new') : undefined
-              }
-            />
+          {connections.length === 0 ? (
+            <div className="first-run">
+              <div className="first-run-icon">🖥️</div>
+              <div className="first-run-title">欢迎使用 Easy Shell</div>
+              <div className="first-run-desc">
+                新建一个 SSH 连接开始使用，或直接导入本机 ~/.ssh/config 里已有的服务器
+              </div>
+              <div className="first-run-actions">
+                <button className="btn primary" onClick={() => setEditing('new')}>
+                  + 新建连接
+                </button>
+                <button className="btn" onClick={() => setShowImport(true)}>
+                  ⤓ 导入 ssh config
+                </button>
+              </div>
+            </div>
+          ) : sorted.length === 0 ? (
+            <EmptyState icon="🔍" title={emptyText.title} desc={emptyText.desc} />
           ) : (
             <HostTable
               connections={sorted}

@@ -147,7 +147,9 @@ export default function FilePanel({
         setPath(dir)
         setPathInput(dir === '.' ? '.' : dir)
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
+        const msg = e instanceof Error ? e.message : String(e)
+        // 目录类失败统一成可操作的文案（含路径），其余保持底层错误原样
+        setError(/no such file|目录不存在/i.test(msg) ? `路径不存在：${dir}` : msg)
       } finally {
         setLoading(false)
       }
@@ -312,10 +314,8 @@ export default function FilePanel({
           className="fp-quick-dir"
           value=""
           onChange={(e) => {
-            if (e.target.value) {
-              refresh(e.target.value)
-              setPathInput(e.target.value)
-            }
+            // 失败时保持 pathInput 与当前列表一致（成功时 refresh 内部会同步 pathInput）
+            if (e.target.value) void refresh(e.target.value)
           }}
         >
           <option value="" disabled>

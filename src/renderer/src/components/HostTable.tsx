@@ -15,11 +15,32 @@ interface Props {
 
 type LatencyState = Record<string, { ms?: number; fail?: boolean }>
 
+// 采集时间人性化（'刚刚' / '5 分钟前' / '2 小时前'）
+function timeAgo(ts: number): string {
+  const s = Math.floor((Date.now() - ts) / 1000)
+  if (s < 60) return '刚刚'
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`
+  return `${Math.floor(s / 86400)} 天前`
+}
+
+// 迷你使用率条（pct 为 null 显示灰条，≥80% 变警示色）
+function UsageBar(p: { pct: number | null }): JSX.Element {
+  const pct = p.pct == null ? 0 : Math.min(100, Math.max(0, p.pct))
+  return (
+    <span className={`usage-bar${p.pct != null && p.pct >= 80 ? ' high' : ''}`}>
+      <span className="usage-bar-fill" style={{ width: `${pct}%` }} />
+    </span>
+  )
+}
+
 export default function HostTable(props: Props): JSX.Element {
   const [latency, setLatency] = useState<LatencyState>({})
   const [testing, setTesting] = useState<Record<string, boolean>>({})
   const [collecting, setCollecting] = useState<Record<string, boolean>>({})
   const [collectError, setCollectError] = useState<Record<string, string>>({})
+  // 系统信息详情卡悬停态（连接 id）
+  const [infoHover, setInfoHover] = useState<string | null>(null)
 
   const testOne = async (c: SSHConnection): Promise<void> => {
     setTesting((p) => ({ ...p, [c.id]: true }))
@@ -100,6 +121,16 @@ export default function HostTable(props: Props): JSX.Element {
               <tr
                 key={c.id}
                 tabIndex={0}
+                draggable
+                onDragStart={(e) => {
+                  // 拖拽归组：行作为拖源，侧栏分组/「全部」为落点
+                  e.dataTransfer.setData('application/x-easy-shell-conn', c.id)
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.currentTarget.classList.add('dragging')
+                }}
+                onDragEnd={(e) => {
+                  e.currentTarget.classList.remove('dragging')
+                }}
                 onDoubleClick={() => props.onConnect(c)}
                 onKeyDown={(e) => {
                   // 行键盘导航：Enter 连接，↑↓ 在行间移动焦点
@@ -151,9 +182,63 @@ export default function HostTable(props: Props): JSX.Element {
                     {collecting[c.id] ? (
                       <span className="sys-info loading">采集ing…</span>
                     ) : c.sysInfo ? (
-                      <span className="sys-info">
+                      <span
+                        className="sys-info"
+                        tabIndex={0}
+                        onMouseEnter={() => setInfoHover(c.id)}
+                        onMouseLeave={() => setInfoHover((h) => (h === c.id ? null : h))}
+                      >
                         {c.sysInfo.os} · {c.sysInfo.cpuCores}核 ·{' '}
                         {c.sysInfo.memTotal} · {c.sysInfo.diskTotal}
+                        {infoHover === c.id && (
+                          <span className="sys-info-card" onClick={(e) => e.stopPropagation()}>
+                            <div className="sic-row sic-title">
+                              {c.sysInfo.os}
+                              <span className="sic-time">{timeAgo(c.sysInfo.collectedAt)}采集</span>
+                            </div>
+                            <div className="sic-row">
+                              <span className="sic-label">CPU</span>
+                              <UsageBar pct={c.sysInfo.cpuUsage ?? null} />
+                              <span className="sic-val">
+                                {c.sysInfo.cpuUsage != null ? `${c.sysInfo.cpuUsage}%` : '无数据'}
+                                {c.sysInfo.cpuCores ? ` · ${c.sysInfo.cpuCores}核` : ''}
+                              </span>
+                            </div>
+                            <div className="sic-row">
+                              <span className="sic-label">内存</span>
+                              <UsageBar pct={c.sysInfo.memUsage ?? null} />
+                              <span className="sic-val">
+                                {c.sysInfo.memUsed
+                                  ? `${c.sysInfo.memUsed}/${c.sysInfo.memTotal}${
+                                      c.sysInfo.memUsage != null ? ` · ${c.sysInfo.memUsage}%` : ''
+                                    }`
+                                  : c.sysInfo.memTotal}
+                              </span>
+                            </div>
+                            {c.sysInfo.uptime && c.sysInfo.uptime !== '-' && (
+                              <div className="sic-row">
+                                <span className="sic-label">运行</span>
+                                <span className="sic-val">{c.sysInfo.uptime}</span>
+                              </div>
+                            )}
+                            {c.sysInfo.partitions && c.sysInfo.partitions.length > 0 && (
+                              <>
+                                <div className="sic-sep" />
+                                {c.sysInfo.partitions.map((p) => (
+                                  <div className="sic-row" key={`${p.fs}${p.mount}`}>
+                                    <span className="sic-label" title={p.fs}>
+                                      {p.mount}
+                                    </span>
+                                    <UsageBar pct={p.usePct} />
+                                    <span className="sic-val">
+                                      {p.used}/{p.size} · {p.usePct}%
+                                    </span>
+                                  </div>
+                                ))}
+                              </>
+                            )}
+                          </span>
+                        )}
                       </span>
                     ) : (
                       <span

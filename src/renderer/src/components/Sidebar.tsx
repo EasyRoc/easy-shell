@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { SSHConnection, ConnectionGroup } from '../../../shared/types'
 import type { GroupFilter } from '../App'
 
@@ -12,14 +13,40 @@ interface Props {
   onRemoveGroup: (id: string) => void
   onNewConnection: () => void
   onImportConfig: () => void
+  /** v1.4.0 拖拽连接进分组：连接行拖到分组落组，拖到「全部」移出分组（groupId=null） */
+  onDropConnection?: (connId: string, groupId: string | null) => void
 }
+
+// 侧栏落点统一读取的拖拽数据类型（与 HostTable 行 dragstart 对应）
+const CONN_MIME = 'application/x-easy-shell-conn'
 
 export default function Sidebar(props: Props): JSX.Element {
   const { groups, connections, filter, activeConnectionIds, onSelect } = props
+  const [dragOver, setDragOver] = useState<string | null>(null)
   const favCount = connections.filter((c) => c.favorite).length
   const recentCount = connections.filter((c) => c.lastConnectedAt).length
   const countOf = (gid: string): number =>
     connections.filter((c) => c.groupId === gid).length
+
+  // 分组卡片作为拖放落点的公共事件组
+  const dropHandlers = (groupId: string | null) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!props.onDropConnection || !e.dataTransfer.types.includes(CONN_MIME)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      setDragOver(groupId ?? '__all__')
+    },
+    onDragLeave: () => setDragOver((d) => (d === (groupId ?? '__all__') ? null : d)),
+    onDrop: (e: React.DragEvent) => {
+      setDragOver(null)
+      if (!props.onDropConnection) return
+      const connId = e.dataTransfer.getData(CONN_MIME)
+      if (connId) {
+        e.preventDefault()
+        props.onDropConnection(connId, groupId)
+      }
+    }
+  })
 
   return (
     <div className="sidebar">
@@ -41,8 +68,9 @@ export default function Sidebar(props: Props): JSX.Element {
       <div className="group-tree">
         <button
           type="button"
-          className={`group-item ${filter === 'all' ? 'active' : ''}`}
+          className={`group-item ${filter === 'all' ? 'active' : ''} ${dragOver === '__all__' ? 'drop-hint' : ''}`}
           onClick={() => onSelect('all')}
+          {...(props.onDropConnection ? dropHandlers(null) : {})}
         >
           <span className="name">全部</span>
           <span className="count">{connections.length}</span>
@@ -68,8 +96,9 @@ export default function Sidebar(props: Props): JSX.Element {
           <div key={g.id}>
             <button
               type="button"
-              className={`group-item ${filter === g.id ? 'active' : ''}`}
+              className={`group-item ${filter === g.id ? 'active' : ''} ${dragOver === g.id ? 'drop-hint' : ''}`}
               onClick={() => onSelect(g.id)}
+              {...(props.onDropConnection ? dropHandlers(g.id) : {})}
             >
               <span className="name" title={g.name}>
                 📁 {g.name}
