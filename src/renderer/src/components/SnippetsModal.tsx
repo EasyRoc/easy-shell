@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useModalFocus } from '../useModalFocus'
 import {
   Snippet,
   addSnippet,
@@ -15,6 +16,18 @@ interface Props {
 // 命令片段管理弹窗：增删改、排序、发送前确认勾选
 export default function SnippetsModal({ onClose }: Props): JSX.Element {
   const snippets = useSnippets()
+  const ref = useRef<HTMLDivElement>(null)
+  // v2.0.0 焦点入弹窗 + Tab 循环 + Esc 关闭（对齐 modal 家族规范）
+  useModalFocus(ref)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+
   const [name, setName] = useState('')
   const [cmd, setCmd] = useState('')
   const [confirmSend, setConfirmSend] = useState(false)
@@ -50,7 +63,7 @@ export default function SnippetsModal({ onClose }: Props): JSX.Element {
       className="modal-mask"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="modal snippets-modal">
+      <div className="modal snippets-modal" ref={ref}>
         <div className="modal-header">
           命令片段
           <button className="modal-close" aria-label="关闭" onClick={onClose}>

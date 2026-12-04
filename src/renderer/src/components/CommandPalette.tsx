@@ -145,15 +145,16 @@ export default function CommandPalette(props: Props): JSX.Element {
       className="modal-mask palette-mask"
       onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
     >
-      <div className="palette">
+      <div className="palette" role="dialog" aria-label="命令面板">
         <input
           className="palette-input"
+          aria-label="搜索连接或执行动作"
           autoFocus
           placeholder="搜索连接或执行动作…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <div className="palette-list" ref={listRef}>
+        <div className="palette-list" ref={listRef} role="listbox" aria-label="匹配结果">
           {items.length === 0 && (
             <div className="palette-empty">无匹配结果</div>
           )}
@@ -161,13 +162,15 @@ export default function CommandPalette(props: Props): JSX.Element {
             <button
               key={item.key}
               className={`palette-item ${i === active ? 'active' : ''}`}
+              role="option"
+              aria-selected={i === active}
               onMouseEnter={() => setActive(i)}
               onClick={() => {
                 props.onClose()
                 item.run()
               }}
             >
-              <span className="palette-icon">{item.icon}</span>
+              <span className="palette-icon" aria-hidden="true">{item.icon}</span>
               <span className="palette-title">{item.title}</span>
               {item.subtitle && (
                 <span className="palette-sub">{item.subtitle}</span>

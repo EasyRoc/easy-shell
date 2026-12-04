@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { useModalFocus } from '../useModalFocus'
 
 interface Props {
   title: string
@@ -13,6 +14,9 @@ interface Props {
 
 // 应用内确认弹窗（替代 window.confirm，风格与整体一致）
 export default function ConfirmModal(props: Props): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  useModalFocus(ref)
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') props.onCancel()
@@ -27,7 +31,7 @@ export default function ConfirmModal(props: Props): JSX.Element {
       className="modal-mask"
       onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()}
     >
-      <div className="confirm-modal">
+      <div className="confirm-modal" ref={ref}>
         <div className="prompt-title">{props.title}</div>
         <div className="confirm-message">{props.message}</div>
         {props.detail}

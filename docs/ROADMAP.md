@@ -35,6 +35,31 @@
 - [ ] ImportConfigModal 支持 Esc 关闭（HostEditModal 支持而它不支持，关闭 affordance 不一致；v1.4.0 GUI 验收发现）→ v1.5.0 完成
 - [ ] sysInfo 定时自动刷新（可选开关 + 间隔；v1.5.0 评估价值存疑暂缓）
 
+## v2.0.0 · 弹窗焦点管理与语义收口（已完成，2026-12-04）
+
+**目标**：modal/panel 群扫描发现的键盘焦点缺口：弹窗打开后焦点仍留在背景（Tab 会跑到遮罩后面）、SnippetsModal 是 modal 家族唯一不支持 Esc 的、命令面板无对话框语义、设置面板不支持 Esc 关闭。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | 通用弹窗焦点管理 | 扫描：5 个 modal 均无 .focus() | useModalFocus hook：打开时焦点入弹窗首元素，Tab 循环困在弹窗内（简化 focus trap），Esc 行为各 modal 保留现状；HostEditModal/ImportConfigModal/SnippetsModal/ConfirmModal/PromptModal 全量接入 |
+| 2 | SnippetsModal Esc 关闭 | 扫描：家族内唯一无 Esc | Esc 关闭，对齐 Confirm/Prompt/HostEdit/Import |
+| 3 | CommandPalette 语义 | 扫描：无 role/aria | 容器 role=dialog + aria-label、结果列表 role=listbox、条目 role=option + aria-selected |
+| 4 | SettingsPanel Esc 关闭 | 扫描：仅外部点击关闭 | Esc 关闭，与外部点击关闭并存 |
+
+**不做**：焦点还原（关闭后焦点回到触发器，涉及全部入口记录，下轮评估）、模态遮罩 aria-hidden 背景（工程大）。
+
+**验收记录（2026-12-04，全部通过）**：
+- #1 useModalFocus hook（src/renderer/src/useModalFocus.ts）接入 5 modal。GUI 实证：
+  新建弹窗焦点落「名称」输入框（INITIAL_FOCUS 优先输入类，ConfirmModal 无输入自然落「取消」=安全默认）；
+  Tab 循环双向边界绕圈 ✓（首元素 Shift+Tab→「取消」、末元素 Tab→「基本信息」tab）；
+  终端页开 SnippetsModal 时焦点被背景 xterm 抢走 → hook 内 rAF 重试拉回成功（对齐菜单组件模式，仅当焦点在 body/xterm-helper-textarea 时干预）。
+  实现坑两枚：① × 关闭钮不排除会霸占 Tab 序首位，Shift+Tab 边界判断失配（选择器排除 .modal-close，Esc 等价可达）；
+  ② 合成 keydown 不产生原生焦点移动，中间位次的移动是测试假象，断言只测 trap 拦截的边界行为。
+- #2 SnippetsModal Esc 关闭 ✓（捕获级监听，xterm 聚焦时也生效）。
+- #3 CommandPalette：role=dialog/aria-label、listbox、10 个 option + aria-selected、输入框 aria-label 全生效。
+- #4 SettingsPanel Esc 关闭 ✓（与外部点击关闭并存，捕获级）。
+- 回归：tsc -b 0 错误；新建弹窗/命令面板开 Esc 关正常；零 JS 错误。
+
 ## v1.9.0 · 键盘可及性收口（已完成，2026-12-04）
 
 **目标**：走查终端区边角 UI 发现的可及性缺口：片段下拉是 v0.8.0 菜单键盘化的漏网同类组件（裸 div 无 role/键盘）；全项目 17 处纯符号按钮无 aria-label（accessible name 落到无语义符号）；ZMODEM 进度浮层无 progressbar 语义与 live 区域；sysinfo 悬停详情卡 hover-only，键盘用户不可达。

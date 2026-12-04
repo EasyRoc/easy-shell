@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
+import { useModalFocus } from '../useModalFocus'
 import type { SshConfigHost } from '../../../shared/types'
 
 interface Props {
@@ -9,6 +10,8 @@ interface Props {
 
 // v1.0.0 ssh config 导入弹窗：预览 ~/.ssh/config 的 Host 条目，勾选导入为连接
 export default function ImportConfigModal(props: Props): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  useModalFocus(ref)
   const [hosts, setHosts] = useState<SshConfigHost[]>([])
   const [cfgPath, setCfgPath] = useState('')
   const [loading, setLoading] = useState(true)
@@ -71,7 +74,7 @@ export default function ImportConfigModal(props: Props): JSX.Element {
       className="modal-mask"
       onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
     >
-      <div className="modal import-modal">
+      <div className="modal import-modal" ref={ref}>
         <div className="modal-header">
           导入 ssh config
           <button className="modal-close" aria-label="关闭" onClick={props.onClose}>

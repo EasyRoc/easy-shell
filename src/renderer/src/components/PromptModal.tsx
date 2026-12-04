@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useModalFocus } from '../useModalFocus'
 
 interface Props {
   title: string
@@ -12,6 +13,9 @@ interface Props {
 export default function PromptModal(props: Props): JSX.Element {
   const [value, setValue] = useState(props.defaultValue ?? '')
   const inputRef = useRef<HTMLInputElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  // 焦点入弹窗 + Tab 循环；输入框聚焦由下方 effect 负责（hook 不抢已有焦点）
+  useModalFocus(ref)
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -27,7 +31,7 @@ export default function PromptModal(props: Props): JSX.Element {
       className="modal-mask"
       onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()}
     >
-      <div className="prompt-modal">
+      <div className="prompt-modal" ref={ref}>
         <button
           className="modal-close"
           aria-label="关闭"

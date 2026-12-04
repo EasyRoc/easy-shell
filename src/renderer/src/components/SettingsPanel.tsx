@@ -43,6 +43,15 @@ export default function SettingsPanel({ onClose }: Props): JSX.Element {
     return () => document.removeEventListener('mousedown', onDown)
   }, [onClose])
 
+  // v2.0.0 Esc 关闭（与外部点击关闭并存）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+
   // 与默认值不同的项标「已修改」
   const modifiedKeys = useMemo(() => {
     const keys: (keyof AppSettings)[] = [

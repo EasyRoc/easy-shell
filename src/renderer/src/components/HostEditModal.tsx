@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type {
   SSHConnection,
   ConnectionGroup,
   AuthType
 } from '../../../shared/types'
 import { api } from '../api'
+import { useModalFocus } from '../useModalFocus'
 
 interface Props {
   connection: SSHConnection | null // null 表示新建
@@ -19,6 +20,8 @@ type TabKey = 'basic' | 'advanced' | 'jump' | 'proxy' | 'init'
 
 export default function HostEditModal(props: Props): JSX.Element {
   const c = props.connection
+  const ref = useRef<HTMLDivElement>(null)
+  useModalFocus(ref)
   const [tab, setTab] = useState<TabKey>('basic')
   const [name, setName] = useState(c?.name ?? '')
   const [groupId, setGroupId] = useState(c?.groupId ?? '')
@@ -134,7 +137,7 @@ export default function HostEditModal(props: Props): JSX.Element {
 
   return (
     <div className="modal-mask" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className="modal">
+      <div className="modal" ref={ref}>
         <div className="modal-header">
           {c ? '编辑 SSH 连接' : '新建 SSH 连接'}
           <button className="modal-close" aria-label="关闭" onClick={props.onClose}>
