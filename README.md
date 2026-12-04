@@ -47,11 +47,11 @@
 
 | 平台 | 文件 |
 | --- | --- |
-| macOS (Apple Silicon M1/M2/M3/M4) | `Easy-Shell-*-arm64.dmg` |
-| macOS (Intel) | `Easy-Shell-*.dmg`（无架构后缀即 x64） |
-| Windows 64 位 | `Easy-Shell-*.exe`（portable 免安装版） |
-| Linux 64 位 | `Easy-Shell-*.AppImage`（无架构后缀即 x64） |
-| Linux (ARM64) | `Easy-Shell-*-arm64.AppImage` |
+| macOS (Apple Silicon M1/M2/M3/M4) | `Easy.Shell-*-arm64.dmg` |
+| macOS (Intel) | `Easy.Shell-*.dmg`（无架构后缀即 x64） |
+| Windows 64 位 | `Easy.Shell-*.exe`（portable 免安装版） |
+| Linux 64 位 | `Easy.Shell-*.AppImage`（无架构后缀即 x64） |
+| Linux (ARM64) | `Easy.Shell-*-arm64.AppImage` |
 
 > 不确定选哪个？
 > - Mac 用户：点左上角苹果 → "关于本机"，看处理器是"Apple"还是"Intel"
