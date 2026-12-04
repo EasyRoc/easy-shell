@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { SSHConnection } from '../../../shared/types'
+import type { ConnectionGroup, SSHConnection } from '../../../shared/types'
 import { api } from '../api'
 
 interface Props {
@@ -11,6 +11,35 @@ interface Props {
   onDuplicate?: (c: SSHConnection) => void
   onRefresh?: () => void
   onToast?: (msg: string) => void
+  /** v1.5.0 列表排序状态与列头点击回调（名称/延迟列可排序） */
+  sort?: { key: 'default' | 'name' | 'latency'; asc: boolean }
+  onSortToggle?: (key: 'name' | 'latency') => void
+  /** v1.5.0 批量操作：分组列表与批量回调（不传则不显示复选列） */
+  groups?: ConnectionGroup[]
+  onBatchDelete?: (ids: string[]) => void
+  onBatchMove?: (ids: string[], groupId: string | null) => void
+}
+
+/** 可排序列头内容：点击切换升降序，箭头指示当前方向（外层 th 由调用处提供） */
+function SortTh(p: {
+  label: string
+  sortKey: 'name' | 'latency'
+  sort?: Props['sort']
+  onSortToggle?: Props['onSortToggle']
+}): JSX.Element {
+  const active = p.sort?.key === p.sortKey
+  const arrow = active ? (p.sort?.asc ? '↑' : '↓') : ''
+  if (!p.onSortToggle) return <>{p.label}</>
+  return (
+    <button
+      type="button"
+      className={`th-sort${active ? ' active' : ''}`}
+      onClick={() => p.onSortToggle?.(p.sortKey)}
+    >
+      {p.label}
+      {arrow && <span className="th-arrow">{arrow}</span>}
+    </button>
+  )
 }
 
 type LatencyState = Record<string, { ms?: number; fail?: boolean }>
@@ -41,6 +70,29 @@ export default function HostTable(props: Props): JSX.Element {
   const [collectError, setCollectError] = useState<Record<string, string>>({})
   // 系统信息详情卡悬停态（连接 id）
   const [infoHover, setInfoHover] = useState<string | null>(null)
+  // v1.5.0 批量选择（连接 id 集合）
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const hasBatch = !!(props.groups && (props.onBatchDelete || props.onBatchMove))
+  const toggleSelect = (id: string): void => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  const toggleSelectAll = (): void => {
+    setSelected((prev) =>
+      prev.size === props.connections.length
+        ? new Set()
+        : new Set(props.connections.map((c) => c.id))
+    )
+  }
+  const batchMove = (groupId: string | null): void => {
+    if (selected.size === 0) return
+    props.onBatchMove?.([...selected], groupId)
+    setSelected(new Set())
+  }
 
   const testOne = async (c: SSHConnection): Promise<void> => {
     setTesting((p) => ({ ...p, [c.id]: true }))
@@ -93,12 +145,65 @@ export default function HostTable(props: Props): JSX.Element {
 
   return (
     <div className="host-table">
+      {hasBatch && selected.size > 0 && (
+        <div className="batch-bar">
+          <span className="batch-count">已选 {selected.size} 个</span>
+          <select
+            className="batch-move"
+            value=""
+            onChange={(e) => {
+              if (e.target.value === '__ungrouped__') batchMove(null)
+              else if (e.target.value) batchMove(e.target.value)
+            }}
+          >
+            <option value="" disabled>
+              移动到分组…
+            </option>
+            <option value="__ungrouped__">未分组</option>
+            {props.groups!.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn danger batch-del"
+            onClick={() => {
+              props.onBatchDelete?.([...selected])
+              setSelected(new Set())
+            }}
+          >
+            删除
+          </button>
+          <button className="btn" onClick={() => setSelected(new Set())}>
+            取消
+          </button>
+        </div>
+      )}
       <table>
         <thead>
           <tr>
+            {hasBatch && (
+              <th style={{ width: 36 }}>
+                <input
+                  type="checkbox"
+                  aria-label="全选"
+                  checked={
+                    props.connections.length > 0 &&
+                    selected.size === props.connections.length
+                  }
+                  onChange={toggleSelectAll}
+                />
+              </th>
+            )}
             <th style={{ width: 40 }}></th>
             <th style={{ width: 130 }}>
-              延迟
+              <SortTh
+                label="延迟"
+                sortKey="latency"
+                sort={props.sort}
+                onSortToggle={props.onSortToggle}
+              />
               <button
                 className="link test-all-btn"
                 onClick={() => void testAll()}
@@ -108,7 +213,7 @@ export default function HostTable(props: Props): JSX.Element {
               </button>
             </th>
             <th style={{ width: 220 }}>信息</th>
-            <th>名称</th>
+            <SortTh label="名称" sortKey="name" sort={props.sort} onSortToggle={props.onSortToggle} />
             <th>地址</th>
             <th style={{ width: 200 }}>操作</th>
           </tr>
@@ -122,6 +227,7 @@ export default function HostTable(props: Props): JSX.Element {
                 key={c.id}
                 tabIndex={0}
                 draggable
+                className={selected.has(c.id) ? 'row-selected' : ''}
                 onDragStart={(e) => {
                   // 拖拽归组：行作为拖源，侧栏分组/「全部」为落点
                   e.dataTransfer.setData('application/x-easy-shell-conn', c.id)
@@ -151,6 +257,17 @@ export default function HostTable(props: Props): JSX.Element {
                   }
                 }}
               >
+                {hasBatch && (
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`选择 ${c.name || c.host}`}
+                      checked={selected.has(c.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggleSelect(c.id)}
+                    />
+                  </td>
+                )}
                 <td>
                   <button
                     className={`star ${c.favorite ? 'on' : ''}`}

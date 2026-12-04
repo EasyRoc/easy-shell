@@ -506,6 +506,67 @@ thead th {
   z-index: 1;
 }
 
+/* v1.5.0 可排序列头 */
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+}
+
+.th-sort:hover {
+  color: var(--text);
+}
+
+.th-sort.active {
+  color: var(--green);
+}
+
+.th-arrow {
+  font-size: 11px;
+}
+
+/* ---------- v1.5.0 批量操作 ---------- */
+.batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--green-dim);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.batch-count {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.batch-move {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.batch-del {
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+tbody tr.row-selected {
+  background: var(--green-dim);
+}
+
+tbody tr.row-selected td {
+  border-bottom-color: var(--border-soft);
+}
+
 tbody td {
   padding: 12px;
   border-bottom: 1px solid var(--border-soft);

@@ -145,6 +145,18 @@ export interface EasyShellApi {
     create(conn: Omit<SSHConnection, 'id' | 'createdAt'>): Promise<SSHConnection>
     update(id: string, patch: Partial<SSHConnection>): Promise<SSHConnection | null>
     remove(id: string): Promise<void>
+    /** v1.5.0 导出备份（dialog 选路径写 JSON）；includeSecrets=false 剔除敏感字段 */
+    exportBackup(includeSecrets: boolean): Promise<
+      | { ok: true; path: string; connections: number; groups: number; includeSecrets: boolean }
+      | { ok: false; canceled: true }
+      | { ok: false; error: string }
+    >
+    /** v1.5.0 导入备份（dialog 选文件，合并导入按 id 去重） */
+    importBackup(): Promise<
+      | { ok: true; imported: number; skipped: number; groupsImported: number }
+      | { ok: false; canceled: true }
+      | { ok: false; error: string }
+    >
   }
   groups: {
     list(): Promise<ConnectionGroup[]>

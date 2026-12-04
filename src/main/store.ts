@@ -121,6 +121,78 @@ function decryptConnection(conn: SSHConnection): SSHConnection {
   return out
 }
 
+// ---------- v1.5.0 导出 / 导入备份 ----------
+
+export interface ExportPayload {
+  app: 'easy-shell'
+  version: 1
+  exportedAt: number
+  connections: Array<Partial<SSHConnection> & Pick<SSHConnection, 'id' | 'host'>>
+  groups: ConnectionGroup[]
+}
+
+export interface ImportResult {
+  imported: number
+  skipped: number
+  groupsImported: number
+}
+
+const SECRET_KEYS = ['password', 'passphrase', 'privateKeyPath'] as const
+
+/** 构建导出内容（内存数据已是明文形态）。includeSecrets=false 剔除敏感字段。 */
+export function buildExportPayload(includeSecrets: boolean): ExportPayload {
+  const data = load()
+  const connections = data.connections.map((c) => {
+    if (includeSecrets) return { ...c }
+    const out = { ...c } as Record<string, unknown>
+    for (const k of SECRET_KEYS) delete out[k]
+    return out as ExportPayload['connections'][number]
+  })
+  return {
+    app: 'easy-shell',
+    version: 1,
+    exportedAt: Date.now(),
+    connections,
+    groups: data.groups
+  }
+}
+
+/** 合并导入：按 id 去重（已存在跳过），不删除不覆盖现有数据；TOFU 指纹表不导入（新机重新确认更安全） */
+export function mergeImport(payload: ExportPayload): ImportResult {
+  if (!payload || payload.app !== 'easy-shell' || !Array.isArray(payload.connections)) {
+    throw new Error('不是有效的 Easy Shell 备份文件')
+  }
+  const data = load()
+  const knownConn = new Set(data.connections.map((c) => c.id))
+  const knownGroup = new Set(data.groups.map((g) => g.id))
+  let imported = 0
+  let skipped = 0
+  let groupsImported = 0
+  for (const g of Array.isArray(payload.groups) ? payload.groups : []) {
+    if (!g?.id || !g.name || knownGroup.has(g.id)) continue
+    data.groups.push({ id: g.id, name: g.name, createdAt: g.createdAt ?? Date.now() })
+    knownGroup.add(g.id)
+    groupsImported++
+  }
+  for (const c of payload.connections) {
+    if (!c?.id || !c.host) {
+      skipped++
+      continue
+    }
+    if (knownConn.has(c.id)) {
+      skipped++
+      continue
+    }
+    data.connections.push(
+      encryptConnection({ ...c, createdAt: c.createdAt ?? Date.now() } as SSHConnection)
+    )
+    knownConn.add(c.id)
+    imported++
+  }
+  save(data)
+  return { imported, skipped, groupsImported }
+}
+
 // ---------- 连接 ----------
 
 export function listConnections(): SSHConnection[] {

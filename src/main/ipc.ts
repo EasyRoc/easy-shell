@@ -66,6 +66,52 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     store.removeConnection(id)
   )
 
+  // ---------- v1.5.0 导出 / 导入备份 ----------
+  // 导出：save dialog 选路径 → 明文 JSON 写盘（includeSecrets=false 剔除密码/私钥）
+  ipcMain.handle(
+    'connections:export',
+    async (_e, includeSecrets: boolean) => {
+      const win = getWindow()
+      const r = await dialog.showSaveDialog(win!, {
+        title: '导出连接备份',
+        defaultPath: `easy-shell-connections-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`,
+        filters: [{ name: 'JSON', extensions: ['json'] }]
+      })
+      if (r.canceled || !r.filePath) return { ok: false, canceled: true }
+      try {
+        const payload = store.buildExportPayload(!!includeSecrets)
+        fs.writeFileSync(r.filePath, JSON.stringify(payload, null, 2), 'utf-8')
+        return {
+          ok: true,
+          path: r.filePath,
+          connections: payload.connections.length,
+          groups: payload.groups.length,
+          includeSecrets: !!includeSecrets
+        }
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) }
+      }
+    }
+  )
+  // 导入：open dialog 选文件 → 合并（按 id 去重，不覆盖现有数据）
+  ipcMain.handle('connections:import', async () => {
+    const win = getWindow()
+    const r = await dialog.showOpenDialog(win!, {
+      title: '导入连接备份',
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+      properties: ['openFile']
+    })
+    if (r.canceled || r.filePaths.length === 0) return { ok: false, canceled: true }
+    try {
+      const payload = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf-8'))
+      const result = store.mergeImport(payload)
+      if (result.imported > 0) getWindow()?.webContents.send('connections:changed')
+      return { ok: true, ...result }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  })
+
   // ---------- 分组 ----------
   ipcMain.handle('groups:list', () => store.listGroups())
   ipcMain.handle('groups:create', (_e, name: string) => store.createGroup(name))

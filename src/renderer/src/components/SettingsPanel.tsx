@@ -68,7 +68,32 @@ export default function SettingsPanel({ onClose }: Props): JSX.Element {
   const showTerminal = hit('终端', '字号', '回滚行数', '日志')
   const showFiles = hit('文件面板', '跟随', 'cd')
   const showShortcuts = hit('快捷键', '复制会话', '关闭标签', '切换标签')
+  const showData = hit('数据', '导出', '导入', '备份')
   const hasModified = modifiedKeys.size > 0
+
+  // v1.5.0 导出/导入备份
+  const [backupMsg, setBackupMsg] = useState<string | null>(null)
+  const [includeSecrets, setIncludeSecrets] = useState(false)
+  const doExport = async (): Promise<void> => {
+    const r = await api.connections.exportBackup(includeSecrets)
+    if (!r.ok) {
+      setBackupMsg('canceled' in r ? null : `导出失败：${r.error}`)
+      return
+    }
+    setBackupMsg(
+      `已导出 ${r.connections} 个连接、${r.groups} 个分组${r.includeSecrets ? '（含密码，请妥善保管）' : '（不含密码）'}`
+    )
+  }
+  const doImport = async (): Promise<void> => {
+    const r = await api.connections.importBackup()
+    if (!r.ok) {
+      setBackupMsg('canceled' in r ? null : `导入失败：${r.error}`)
+      return
+    }
+    setBackupMsg(
+      `导入 ${r.imported} 个连接、${r.groupsImported} 个分组${r.skipped > 0 ? `，跳过 ${r.skipped} 个已存在` : ''}`
+    )
+  }
 
   return (
     <div className="theme-panel settings-panel" ref={ref}>
@@ -246,6 +271,35 @@ export default function SettingsPanel({ onClose }: Props): JSX.Element {
           <div className="settings-hint">⌘/Ctrl+1~9 切换标签 · , 打开设置</div>
           <div className="settings-hint">终端内：C/V 复制粘贴 · F 搜索</div>
           <div className="settings-hint">终端内：+/− 字号缩放 · 0 复位</div>
+        </>
+      )}
+
+      {showData && (
+        <>
+          <div className="theme-panel-title">数据</div>
+          <div className="settings-row">
+            <span>连接备份</span>
+            <span className="settings-row-controls">
+              <button type="button" className="btn" onClick={() => void doExport()}>
+                导出
+              </button>
+              <button type="button" className="btn" onClick={() => void doImport()}>
+                导入
+              </button>
+            </span>
+          </div>
+          <label className="settings-hint settings-secret-hint">
+            <input
+              type="checkbox"
+              checked={includeSecrets}
+              onChange={(e) => setIncludeSecrets(e.target.checked)}
+            />
+            导出包含密码（明文保存，请妥善保管备份文件）
+          </label>
+          <div className="settings-hint">
+            导出为 JSON 文件；导入按 id 合并，不覆盖现有连接
+          </div>
+          {backupMsg && <div className="settings-hint backup-msg">{backupMsg}</div>}
         </>
       )}
     </div>

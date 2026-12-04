@@ -10,6 +10,10 @@ interface Props {
   onCreateGroup: () => void
   onOpenSettings: () => void
   onEdit: (c: SSHConnection) => void
+  /** v1.5.0 补充动作 */
+  onDisconnectAll?: () => void
+  onCycleTheme?: () => void
+  sessionCount?: number
 }
 
 interface Item {
@@ -74,7 +78,29 @@ export default function CommandPalette(props: Props): JSX.Element {
         title: '打开设置',
         subtitle: '主题、终端字号、跟随终端 cd',
         run: props.onOpenSettings
-      }
+      },
+      ...(props.onCycleTheme
+        ? [
+            {
+              key: 'act-theme',
+              icon: '🎨',
+              title: '切换主题',
+              subtitle: '循环切换下一套配色',
+              run: props.onCycleTheme
+            } as Item
+          ]
+        : []),
+      ...(props.onDisconnectAll && (props.sessionCount ?? 0) > 0
+        ? [
+            {
+              key: 'act-disconnect-all',
+              icon: '⏏',
+              title: `断开全部会话（${props.sessionCount}）`,
+              subtitle: '关闭当前所有终端连接',
+              run: props.onDisconnectAll
+            } as Item
+          ]
+        : [])
     ].filter((a) => match(a.title, a.subtitle))
     return [...connItems, ...editItems, ...actions]
   }, [query, props])

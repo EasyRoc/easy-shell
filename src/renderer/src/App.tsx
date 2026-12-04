@@ -12,6 +12,8 @@ import TerminalView, { TermSession } from './components/TerminalView'
 import SettingsPanel from './components/SettingsPanel'
 import EmptyState from './components/EmptyState'
 import { getSettings } from './settings'
+import { getCurrentTheme, setTheme } from './theme'
+import { THEMES } from './themes'
 
 export type GroupFilter = 'all' | 'favorite' | 'recent' | string
 
@@ -19,7 +21,19 @@ export default function App(): JSX.Element {
   const [connections, setConnections] = useState<SSHConnection[]>([])
   const [groups, setGroups] = useState<ConnectionGroup[]>([])
   const [filter, setFilter] = useState<GroupFilter>('all')
+  // v1.5.0 连接列表排序偏好（localStorage 持久化；default = 保持存储顺序）
+  const [listSort, setListSort] = useState<{ key: 'default' | 'name' | 'latency'; asc: boolean }>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('easy-shell-list-sort') || '')
+      if (raw && ['default', 'name', 'latency'].includes(raw.key)) return raw
+    } catch {
+      /* 无记录用默认 */
+    }
+    return { key: 'default', asc: true }
+  })
   const [editing, setEditing] = useState<SSHConnection | 'new' | null>(null)
+  // v1.5.0 批量删除确认（待删连接 id 列表）
+  const [pendingBatchDelete, setPendingBatchDelete] = useState<string[] | null>(null)
   const [sessions, setSessions] = useState<TermSession[]>([])
   const [activeSession, setActiveSession] = useState<string | null>(null)
   const [view, setView] = useState<'list' | 'terminal'>('list')
@@ -146,6 +160,48 @@ export default function App(): JSX.Element {
     reload()
   }
 
+  // v1.5.0 批量移动到分组（含移出：groupId=null）
+  const handleBatchMove = async (ids: string[], groupId: string | null): Promise<void> => {
+    for (const id of ids) await api.connections.update(id, { groupId })
+    const g = groups.find((x) => x.id === groupId)
+    showToast(
+      ids.length > 1
+        ? `已移动 ${ids.length} 个连接${groupId ? `到「${g?.name ?? ''}」` : '出分组'}`
+        : groupId
+          ? `已移动到分组「${g?.name ?? ''}」`
+          : '已移出分组'
+    )
+    reload()
+  }
+
+  // v1.5.0 批量删除：进确认弹窗（pendingBatchDelete）
+  const handleBatchDelete = (ids: string[]): void => {
+    setPendingBatchDelete(ids)
+  }
+
+  // 批量删除确认执行：联动关闭所选连接的全部会话，循环删除后刷新
+  const confirmBatchDelete = async (ids: string[]): Promise<void> => {
+    const idSet = new Set(ids)
+    const affected = sessions.filter((s) => idSet.has(s.connectionId))
+    if (affected.length > 0) {
+      const remaining = sessions.filter((s) => !idSet.has(s.connectionId))
+      setSessions(remaining)
+      if (!remaining.some((s) => s.key === activeSession)) {
+        const fallback = remaining.length > 0 ? remaining[remaining.length - 1].key : null
+        setActiveSession(fallback)
+        if (fallback === null) setView('list')
+      }
+    }
+    for (const id of ids) await api.connections.remove(id)
+    setPendingBatchDelete(null)
+    showToast(
+      affected.length > 0
+        ? `已删除 ${ids.length} 个连接，并断开其 ${affected.length} 个会话`
+        : `已删除 ${ids.length} 个连接`
+    )
+    reload()
+  }
+
   // 连接复制：除 id/创建时间外整份照搬，名称加「副本」
   const handleDuplicate = async (conn: SSHConnection): Promise<void> => {
     const { id: _id, createdAt: _createdAt, ...rest } = conn
@@ -218,6 +274,23 @@ export default function App(): JSX.Element {
       setActiveSession(fallback)
       if (fallback === null) setView('list')
     }
+  }
+
+  // v1.5.0 命令面板「断开全部会话」：逐个断开 SSH 并清空标签，回连接列表
+  const handleDisconnectAll = (): void => {
+    if (sessions.length === 0) return
+    for (const s of sessions) void api.ssh.disconnect(s.key)
+    setSessions([])
+    setActiveSession(null)
+    setView('list')
+    showToast(`已断开 ${sessions.length} 个会话`)
+  }
+
+  // v1.5.0 命令面板「切换主题」：按 THEMES 顺序循环到下一套
+  const handleCycleTheme = (): void => {
+    const ids = THEMES.map((t) => t.id)
+    const idx = ids.indexOf(getCurrentTheme().id)
+    setTheme(ids[(idx + 1) % ids.length])
   }
 
   const handleDuplicateSession = (key: string): string | null => {
@@ -297,7 +370,34 @@ export default function App(): JSX.Element {
       ? [...filtered].sort(
           (a, b) => (b.lastConnectedAt ?? 0) - (a.lastConnectedAt ?? 0)
         )
-      : filtered
+      : listSort.key === 'name'
+        ? [...filtered].sort((a, b) => {
+            const an = (a.name || a.host).toLowerCase()
+            const bn = (b.name || b.host).toLowerCase()
+            return listSort.asc ? an.localeCompare(bn) : bn.localeCompare(an)
+          })
+        : listSort.key === 'latency'
+          ? [...filtered].sort((a, b) => {
+              // 未测过排最后；延迟值升/降序
+              const av = a.lastLatency ?? Number.POSITIVE_INFINITY
+              const bv = b.lastLatency ?? Number.POSITIVE_INFINITY
+              return listSort.asc ? av - bv : bv - av
+            })
+          : filtered
+
+  // v1.5.0 列头点击切换排序：同键翻转方向，异键默认升序
+  const toggleListSort = (key: 'name' | 'latency'): void => {
+    const next =
+      listSort.key === key
+        ? { key, asc: !listSort.asc }
+        : { key, asc: true }
+    setListSort(next)
+    try {
+      localStorage.setItem('easy-shell-list-sort', JSON.stringify(next))
+    } catch {
+      /* 写入失败不阻塞 */
+    }
+  }
 
   const activeConnectionIds = new Set(
     sessions
@@ -430,6 +530,11 @@ export default function App(): JSX.Element {
           ) : (
             <HostTable
               connections={sorted}
+              sort={listSort}
+              onSortToggle={toggleListSort}
+              groups={groups}
+              onBatchDelete={handleBatchDelete}
+              onBatchMove={(ids, groupId) => void handleBatchMove(ids, groupId)}
               onConnect={handleConnect}
               onEdit={(c) => setEditing(c)}
               onRemove={handleRemove}
@@ -494,6 +599,9 @@ export default function App(): JSX.Element {
           onCreateGroup={() => setShowGroupPrompt(true)}
           onOpenSettings={() => setShowSettings(true)}
           onEdit={(c) => setEditing(c)}
+          onDisconnectAll={handleDisconnectAll}
+          onCycleTheme={handleCycleTheme}
+          sessionCount={sessions.length}
         />
       )}
       {pendingRemoveConn && (
@@ -525,6 +633,16 @@ export default function App(): JSX.Element {
             void api.connections.remove(conn.id).then(reload)
           }}
           onCancel={() => setPendingRemoveConn(null)}
+        />
+      )}
+      {pendingBatchDelete && (
+        <ConfirmModal
+          title="批量删除连接"
+          message={`确定删除选中的 ${pendingBatchDelete.length} 个连接吗？已连接的会话会一并断开。`}
+          danger
+          okText="删除"
+          onOk={() => void confirmBatchDelete(pendingBatchDelete)}
+          onCancel={() => setPendingBatchDelete(null)}
         />
       )}
       {pendingRemoveGroup && (

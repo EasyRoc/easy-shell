@@ -298,6 +298,83 @@ export function createMockApi(): EasyShellApi {
         const d = load()
         d.connections = d.connections.filter((c) => c.id !== id)
         save(d)
+      },
+      // v1.5.0 mock 导出：浏览器下载 JSON（无 dialog）
+      exportBackup: async (includeSecrets) => {
+        const d = load()
+        const payload = {
+          app: 'easy-shell',
+          version: 1,
+          exportedAt: Date.now(),
+          connections: d.connections.map((c) => {
+            if (includeSecrets) return c
+            const out = { ...c } as Record<string, unknown>
+            for (const k of ['password', 'passphrase', 'privateKeyPath']) delete out[k]
+            return out
+          }),
+          groups: d.groups
+        }
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob)
+        a.download = `easy-shell-connections-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`
+        a.click()
+        URL.revokeObjectURL(a.href)
+        return {
+          ok: true as const,
+          path: a.download,
+          connections: payload.connections.length,
+          groups: d.groups.length,
+          includeSecrets
+        }
+      },
+      // v1.5.0 mock 导入：file input 读 JSON 合并（按 id 去重）
+      importBackup: async () => {
+        const file = await new Promise<File | null>((resolve) => {
+          const input = document.createElement('input')
+          input.type = 'file'
+          input.accept = '.json,application/json'
+          input.onchange = () => resolve(input.files?.[0] ?? null)
+          // 用户取消时无事件，10s 兜底
+          setTimeout(() => resolve(null), 10_000)
+          input.click()
+        })
+        if (!file) return { ok: false as const, canceled: true }
+        try {
+          const payload = JSON.parse(await file.text())
+          if (payload?.app !== 'easy-shell' || !Array.isArray(payload.connections)) {
+            throw new Error('不是有效的 Easy Shell 备份文件')
+          }
+          const d = load()
+          const knownConn = new Set(d.connections.map((c) => c.id))
+          const knownGroup = new Set(d.groups.map((g) => g.id))
+          let imported = 0
+          let skipped = 0
+          let groupsImported = 0
+          for (const g of payload.groups ?? []) {
+            if (!g?.id || !g.name || knownGroup.has(g.id)) continue
+            d.groups.push({ id: g.id, name: g.name, createdAt: g.createdAt ?? Date.now() })
+            knownGroup.add(g.id)
+            groupsImported++
+          }
+          for (const c of payload.connections) {
+            if (!c?.id || !c.host) {
+              skipped++
+              continue
+            }
+            if (knownConn.has(c.id)) {
+              skipped++
+              continue
+            }
+            d.connections.push({ ...c, createdAt: c.createdAt ?? Date.now() })
+            knownConn.add(c.id)
+            imported++
+          }
+          save(d)
+          return { ok: true as const, imported, skipped, groupsImported }
+        } catch (e) {
+          return { ok: false as const, error: e instanceof Error ? e.message : String(e) }
+        }
       }
     },
     groups: {

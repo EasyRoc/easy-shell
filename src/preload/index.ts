@@ -27,7 +27,10 @@ const api: EasyShellApi = {
     list: () => ipcRenderer.invoke('connections:list'),
     create: (conn) => ipcRenderer.invoke('connections:create', conn),
     update: (id, patch) => ipcRenderer.invoke('connections:update', id, patch),
-    remove: (id) => ipcRenderer.invoke('connections:remove', id)
+    remove: (id) => ipcRenderer.invoke('connections:remove', id),
+    exportBackup: (includeSecrets) =>
+      ipcRenderer.invoke('connections:export', includeSecrets),
+    importBackup: () => ipcRenderer.invoke('connections:import')
   },
   groups: {
     list: () => ipcRenderer.invoke('groups:list'),

@@ -32,7 +32,37 @@
 - [x] 连接列表行键盘导航（行 Enter 连接 + 上下键）（v0.8.0）
 - [x] 操作反馈风格规范（复制类统一 toast、错误类统一出口）（v1.1.0：排查成文，现状即规范）
 - [x] 图标字符集统一（emoji vs 几何符号）与全半角加减号（v1.1.0：对象图标 emoji / 动作与关闭钮几何符号）
-- [ ] ImportConfigModal 支持 Esc 关闭（HostEditModal 支持而它不支持，关闭 affordance 不一致；v1.4.0 GUI 验收发现）
+- [ ] ImportConfigModal 支持 Esc 关闭（HostEditModal 支持而它不支持，关闭 affordance 不一致；v1.4.0 GUI 验收发现）→ v1.5.0 完成
+- [ ] sysInfo 定时自动刷新（可选开关 + 间隔；v1.5.0 评估价值存疑暂缓）
+
+## v1.5.0 · 连接管理效率与数据安全（已完成，2026-12-04）
+
+**目标**：v1.4.0 收尾后自主体验走查（第 7 轮）挖出的连接管理缺口：连接配置无导出备份（换机/灾备场景）、列表不可排序、无批量操作；配 ImportConfigModal Esc 与命令面板补动作两个小件。用户方向：继续 UI 与功能点循环。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | 连接配置导出 / 导入备份 | 走查：grep 确认无导出功能 | 设置面板「导出连接」写 JSON 文件（含分组）；导入选择合并或覆盖，结果计数提示；mock GUI + 主进程链路可验 |
+| 2 | 连接列表排序 | 走查：列头均不可排 | 名称 / 延迟列头点击切换升降序，箭头指示，偏好持久化 |
+| 3 | 连接多选批量操作 | 走查：仅单行操作 | 复选框多选后批量移动到分组 / 批量删除（二次确认），计数 toast |
+| 4 | ImportConfigModal Esc 关闭 | v1.4.0 验收发现 | Esc 关闭，与 HostEditModal 一致 |
+| 5 | 命令面板补动作 | 走查：缺常用动作 | 新增「断开全部会话」「切换主题」直达动作 |
+
+**不做**：sysInfo 定时自动刷新（价值存疑留待办池）、私钥文件选择器（粘贴内容方式已覆盖）、electron-updater / 证书（需用户决策）。
+
+### 实施记录（2026-12-04）
+
+- **#1 连接备份**：store `buildExportPayload(includeSecrets)`（脱敏剔除 password/passphrase/privateKeyPath）+ `mergeImport`（按 id 去重合并，不覆盖现有数据，TOFU 指纹表不导入——新机重新确认更安全）；ipc `connections:export|import` 走 save/open dialog；设置面板「数据」段导出/导入按钮 + 「包含密码（明文）」勾选 + 结果文案；mock 用浏览器下载/file input 等价实现
+- **#2 列表排序**：名称/延迟列头 button 化点击切换升降序（同键翻转、异键默认升序），箭头指示；偏好持久化 `easy-shell-list-sort`；「最近」视图保持时间序不受影响；延迟排序未测过的排最后
+- **#3 批量操作**：HostTable 复选列（全选框 + 行勾选，选中行高亮）；选中 >0 出批量条（已选 N / 移动到分组 ▾ 含「未分组」/ 删除 / 取消）；App `handleBatchMove` 循环 update + 计数 toast、批量删除走 ConfirmModal（复用单删的会话联动逻辑，断开所选连接全部会话）
+- **#4 ImportConfigModal Esc**：捕获阶段 keydown 监听，与 HostEditModal 同款
+- **#5 命令面板补动作**：「切换主题」（THEMES 循环）恒显；「断开全部会话（N）」仅有会话时显示（逐个 disconnect + 清标签 + 回列表 + toast）
+
+### 验证记录（2026-12-04）
+
+- **静态**：`npx tsc -b` 0 错误；`npm run build` 三端通过
+- **主进程链路**（`run-backup.js`，electron-stub 环境）：**4/4**——脱敏导出无明文/含密码导出保留、同 id 全跳过不覆盖（改名后不被复原）、新 id 连接与分组入库 + 坏结构报错、导入后加密往返读写正常
+- **GUI（mock）**：名称列升序/降序箭头 + 切延迟键 + localStorage 持久化 ✓；勾 2 行批量条出现（已选 2 个）→ 移动到分组 toast + groupId 持久化 ✓；勾选批量删除 → 确认弹窗 → 删除 + toast ✓；导入弹窗 Esc 关闭 ✓；面板「切换主题」navy→light 且执行后关闭 ✓、无会话时「断开全部」隐藏 ✓；设置面板导出触发下载（easy-shell-connections-20261204.json）+「已导出 2 个连接、1 个分组（不含密码）」✓、含密码勾选提示 ✓；回归无页面 JS 错误 ✓
+- **导入 GUI 限制说明**：IAB 不支持 file input，导入 UI 仅验入口存在；合并逻辑由主进程脚本 4/4 覆盖
 
 ### 工程项
 - [x] **升级 Electron 到支持期版本**（v1.0.0：31.7.7 → 45.6.0，公证有效免签名直接启动；File.path→webUtils 已在 v0.8.0 迁移完成、ssh2 兼容；全量回归 29 项绿）

@@ -34,6 +34,15 @@ export default function ImportConfigModal(props: Props): JSX.Element {
     }
   }, [])
 
+  // Esc 关闭弹窗（捕获阶段监听，与 HostEditModal 一致）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') props.onClose()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [props.onClose])
+
   const toggle = (name: string): void => {
     setSelected((prev) => {
       const next = new Set(prev)
