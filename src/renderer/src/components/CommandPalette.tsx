@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SSHConnection } from '../../../shared/types'
+import { useModalFocus } from '../useModalFocus'
 
 interface Props {
   connections: SSHConnection[]
@@ -29,6 +30,9 @@ export default function CommandPalette(props: Props): JSX.Element {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  // v2.1.0 Tab 困在面板内 + 关闭后焦点还原（input 的 autoFocus 优先，hook 不抢已有焦点）
+  useModalFocus(ref)
 
   const items = useMemo<Item[]>(() => {
     const q = query.trim().toLowerCase()
@@ -145,7 +149,7 @@ export default function CommandPalette(props: Props): JSX.Element {
       className="modal-mask palette-mask"
       onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
     >
-      <div className="palette" role="dialog" aria-label="命令面板">
+      <div className="palette" ref={ref} role="dialog" aria-label="命令面板">
         <input
           className="palette-input"
           aria-label="搜索连接或执行动作"

@@ -27,6 +27,11 @@ export function useModalFocus(ref: RefObject<HTMLElement>): void {
   useEffect(() => {
     const root = ref.current
     if (!root) return
+    // v2.1.0 焦点还原：记录打开时的焦点元素，卸载时还原（键盘操作链不中断）
+    const prev = document.activeElement as HTMLElement | null
+    const restore = (): void => {
+      if (prev && prev.isConnected && prev.offsetParent !== null) prev.focus()
+    }
     // 组件已有自己的初始聚焦（如 PromptModal 的输入框）时不抢焦点
     if (!root.contains(document.activeElement)) {
       focusInto(root)
@@ -51,7 +56,6 @@ export function useModalFocus(ref: RefObject<HTMLElement>): void {
       }
     }
     raf = requestAnimationFrame(ensure)
-    return () => cancelAnimationFrame(raf)
 
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Tab' || !ref.current) return
@@ -77,7 +81,11 @@ export function useModalFocus(ref: RefObject<HTMLElement>): void {
     }
     // 捕获阶段：统一拦 Tab，避免焦点先落到背景元素
     document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
+    return () => {
+      cancelAnimationFrame(raf)
+      document.removeEventListener('keydown', onKey, true)
+      restore()
+    }
     // 仅在挂载时执行一次：弹窗打开即固定焦点环境
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

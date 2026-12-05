@@ -35,6 +35,31 @@
 - [ ] ImportConfigModal 支持 Esc 关闭（HostEditModal 支持而它不支持，关闭 affordance 不一致；v1.4.0 GUI 验收发现）→ v1.5.0 完成
 - [ ] sysInfo 定时自动刷新（可选开关 + 间隔；v1.5.0 评估价值存疑暂缓）
 
+## v2.1.0 · 焦点还原与队列语义（已完成，2026-12-05）
+
+**目标**：v2.0.0 遗留的焦点还原主项落地（键盘用户关弹窗后焦点跳回顶部、操作链断裂），传输队列面板补齐 ZMODEM 浮层同款进度语义，命令面板接入焦点管理。
+
+| # | 条目 | 来源 | 验收标准 |
+|---|---|---|---|
+| 1 | 弹窗焦点还原 | v2.0.0 明确不做项转正 | useModalFocus 记录打开时 activeElement，卸载时还原（元素仍在文档且可见才还原）；HostEditModal 实证：关闭后焦点回到「+ SSH」触发钮 |
+| 2 | 传输队列语义化 | 走查：fp-queue-bar 裸 div | 进度条 role=progressbar + valuemin/max/now；⏸▶/✕ aria-label；与 v1.9.0 ZMODEM 浮层同标准 |
+| 3 | CommandPalette 接入焦点管理 | 走查：Tab 可逃出面板到背景 | useModalFocus 接入（Tab 困住 + 焦点还原自动生效） |
+| 4 | FilePanel 过滤框 aria-label | 扫描：placeholder 代名 | 补 aria-label（v1.9.0 搜索框同款收尾） |
+
+**不做**：xterm screenReaderMode（改变输出缓冲行为，需真实终端验证，不在 mock 循环内）、sysInfo 自动刷新（存疑）。
+
+**验收记录（2026-12-05，全部通过）**：
+- #1 焦点还原：GUI 实证「焦点在 + SSH → Enter 开弹窗 → Esc → 焦点回 + SSH」（backOnTrigger ✓）。
+  注意：还原目标是「打开时的 activeElement」——合成 click 不给焦点（prev=body 则不还原），测试必须先 focus 触发钮模拟键盘链路。
+- **重要修复**：v2.1.0 给 useModalFocus 加焦点还原时，误将 cleanup 提前 return，Tab trap 监听器沦为死代码——
+  **v2.0.0 已推版本中 trap 实际失效**（当时验收通过是因为还原逻辑尚未加入）。本轮验收发现（palette 末元素 Tab 不绕回），
+  合并 cleanup 修复后三场景全量重测：modal 边界绕圈 ✓ / 焦点还原 ✓ / palette Tab 绕回 input ✓。
+  教训：给已有 effect 加 return 时必须检查是否吞掉了后续注册逻辑；trap 类改动每版都要全量重测边界。
+- #2 队列语义：fp-queue-bar role=progressbar + valuemin/max/now、⏸▶/× aria-label（mock 无真实传输任务，DOM 动态值未实测，静态 + tsc 口径）。
+- #3 CommandPalette 接入 useModalFocus：Tab 困在面板内（末元素绕回 input ✓）+ 焦点还原自动生效。
+- #4 fp-filter 补 aria-label ✓（静态）。
+- 回归：tsc -b 0 错误；连接进终端正常；零 JS 错误。
+
 ## v2.0.0 · 弹窗焦点管理与语义收口（已完成，2026-12-04）
 
 **目标**：modal/panel 群扫描发现的键盘焦点缺口：弹窗打开后焦点仍留在背景（Tab 会跑到遮罩后面）、SnippetsModal 是 modal 家族唯一不支持 Esc 的、命令面板无对话框语义、设置面板不支持 Esc 关闭。

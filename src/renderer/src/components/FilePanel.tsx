@@ -411,6 +411,7 @@ export default function FilePanel({
         </div>
         <input
           className="fp-filter"
+          aria-label="过滤当前目录"
           placeholder="过滤当前目录…"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
@@ -677,7 +678,14 @@ export default function FilePanel({
                 <span className="fp-queue-label" title={t.error || t.label}>
                   {t.label}
                 </span>
-                <div className="fp-queue-bar">
+                <div
+                  className="fp-queue-bar"
+                  role="progressbar"
+                  aria-label={`${t.kind === 'upload' ? '上传' : '下载'} ${t.label}`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(t.percent)}
+                >
                   <div
                     className="fp-queue-inner"
                     style={{ width: `${t.percent}%` }}
@@ -689,6 +697,7 @@ export default function FilePanel({
                 {active && (
                   <button
                     className="fp-op"
+                    aria-label={t.status === 'paused' ? '继续' : '暂停'}
                     title={t.status === 'paused' ? '继续' : '暂停'}
                     onClick={() =>
                       void (t.status === 'paused'
@@ -702,6 +711,7 @@ export default function FilePanel({
                 {active && (
                   <button
                     className="fp-op danger"
+                    aria-label="取消任务"
                     title="取消任务"
                     onClick={() => void api.sftp.cancelTask(t.id)}
                   >
